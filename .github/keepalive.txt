@@ -1,0 +1,2 @@
+keepalive: scheduled-workflow inactivity timer reset
+last_reset: 2026-12-14 (JST)
