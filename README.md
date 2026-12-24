@@ -87,3 +87,10 @@ python -m unittest test_reliability test_scheduler test_race3d test_capture_heal
 node test_ui.cjs
 ```
 `test_pg_integration` は使い捨てDB（`ODDS_SCOPE_TEST_DB=1`）でのみ実行。`fixtures/` は公式ページ（2026-10-20）の抜粋。
+
+## 画面がすぐ開くための決まり（2026-12-24）
+
+- `/api/frame/*` は `frame_feed.Cache` の控えから返す。開催日は20秒、結論の採点は2分、近走は10分で古いとみなし、古くても先に返して裏で1本だけ作り直す。
+- 月次の近走は200行ずつまとめて保存する。画面が見られている間は10分に1ファイルまで。
+- 部品は `/frame/v-<コミット>/` から出し、端末に残す。`frame/sw.js` は画面と部品だけを控え、数字（`/api/`）は控えない。
+- 公開中のサーバーに、調査のための大量の読み取りをかけない（2026-12-24の夜に、これで画面が開かなくなった）。
