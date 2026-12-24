@@ -91,6 +91,11 @@ class _Joined(io.RawIOBase):
         return len(d)
 
 
+PAYS = ([("単勝", ["単勝組番"], "単勝払戻金(円)", "単勝人気")] + [("複勝", [f"複勝組番{i}"], f"複勝払戻金{i}(円)", f"複勝人気{i}") for i in (1, 2, 3)]
+        + [("枠連", ["枠複組番1", "枠複組番2"], "枠複払戻金(円)", "枠複人気"), ("馬連", ["馬複組番1", "馬複組番2"], "馬複払戻金(円)", "馬複人気1")]
+        + [("ワイド", [f"ワイド組番{i}馬番1", f"ワイド組番{i}馬番2"], f"ワイド払戻金{i}(円)", f"ワイド人気{i}") for i in (1, 2, 3)]
+        + [("枠単", ["枠単組番1", "枠単組番2"], "枠単払戻金(円)", "枠単人気"), ("馬単", ["馬単組番1", "馬単組番2"], "馬単払戻金(円)", "馬単人気1")]
+        + [(k, [f"{k}組番馬番{i}" for i in (1, 2, 3)], f"{k}払戻金(円)", f"{k}人気") for k in ("3連複", "3連単")])
 KEYS = ["競馬場", "競走年月日", "レース番号"]
 
 
@@ -113,25 +118,31 @@ def read_zip(data, name=""):
                 if "racelist" in base:
                     kinds.add("race")
                     for b, g in _rows(raw, KEYS + ["発走時刻", "距離"]):
-                        race(b).update(post=_hm(g("発走時刻")), name=_n(g("レース名")), dist=_num(g("距離"), int), going=_n(g("馬場")), weather=_n(g("天候")), field=_num(g("頭数"), int))
+                        race(b).update(post=_hm(g("発走時刻")), name=_n(g("レース名")), dist=_num(g("距離"), int), going=_n(g("馬場")), turn=_n(g("回り")), corner=next((x for x in (_n(g(f"コーナー通過順{i}")) for i in range(8, 0, -1)) if x), None), weather=_n(g("天候")), field=_num(g("頭数"), int))
                 elif "horselist" in base:
                     for b, g in _rows(raw, KEYS + ["枠番", "馬番", "馬名"]):
                         no, waku = _num(g("馬番"), int), _num(g("枠番"), int)
                         if not no or not waku or not 1 <= no <= 18 or not 1 <= waku <= 8:
                             continue
                         st = _n(g("着順"))
-                        race(b).setdefault("entries", {})[str(no)] = {"no": no, "waku": waku, "name": _n(g("馬名")), "jockey": re.sub(r"^[^\w]+", "", _n(g("騎手名"))), "place": _num(st, int), "out": st if re.search("取消|除外|中止|失格", st) else None}
+                        race(b).setdefault("entries", {})[str(no)] = {"no": no, "waku": waku, "name": _n(g("馬名")), "jockey": re.sub(r"^[^\w]+", "", _n(g("騎手名"))), "place": _num(st, int), "sex": _n(g("性")), "age": _num(g("齢"), int), "kg": _n(g("負担重量")), "trainer": "・".join(x for x in (_n(g("調教師所属")), _n(g("調教師"))) if x),
+                            "bw": _num(g("馬体重"), int), "bwd": _n(g("馬体重増減")), "time": _n(g("タイム")), "margin": _n(g("着差")), "last3f": _num(g("上がり3F")), "out": st if re.search("取消|除外|中止|失格", st) else None}
                 elif "payback" in base:
                     for b, g in _rows(raw, KEYS + ["複勝組番1", "複勝払戻金1(円)", "枠複組番1", "枠複組番2", "枠複払戻金(円)"]):
                         r, pay = race(b), {}
                         for i in (1, 2, 3):
                             no, yen = _num(g(f"複勝組番{i}"), int), _num(g(f"複勝払戻金{i}(円)"), int)
                             if no and yen: pay[str(no)] = yen
-                        if pay: r["pay"] = pay
+                        if pay: r["pay"] = {**r.get("pay", {}), **pay}
+                        for k, nos, yen, pop in PAYS:
+                            nums, y = [_num(g(x), int) for x in nos], _num(g(yen), int)
+                            if y and all(nums):
+                                combo, rows = ("→" if "単" in k else "-").join(map(str, nums)), r.setdefault("pays", {}).setdefault(k, [])
+                                if all(x[0] != combo for x in rows): rows.append([combo, y, _num(g(pop), int)])
                         a, c, y = _num(g("枠複組番1"), int), _num(g("枠複組番2"), int), _num(g("枠複払戻金(円)"), int)
-                        if a and c and y: r["wakuPay"] = {"pair": "-".join(map(str, sorted((a, c)))), "yen": y, "pop": _num(g("枠複人気"), int)}
+                        if a and c and y and "wakuPay" not in r: r["wakuPay"] = {"pair": "-".join(map(str, sorted((a, c)))), "yen": y, "pop": _num(g("枠複人気"), int)}
                         w, y = _num(g("単勝組番"), int), _num(g("単勝払戻金(円)"), int)
-                        if w and y: r["winPay"] = {"no": w, "yen": y}
+                        if w and y and "winPay" not in r: r["winPay"] = {"no": w, "yen": y}
                 elif "odds" in base:
                     kinds.add("odds")
                     for b, g in _rows(raw, KEYS + ["賭式", "番号1", "番号2", "オッズ"]):

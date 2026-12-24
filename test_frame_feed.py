@@ -13,7 +13,7 @@ from pathlib import Path
 import frame_feed as F
 
 RACELIST = ["競馬場", "競走年月日", "レース番号", "発走時刻", "競走種類名称", "レース名", "距離", "天候", "馬場", "頭数"]
-HORSE = ["競馬場", "競走年月日", "レース番号", "枠番", "帽色", "馬番", "馬名", "騎手名", "着順", "人気"]
+HORSE = ["競馬場", "競走年月日", "レース番号", "枠番", "帽色", "馬番", "馬名", "騎手名", "着順", "人気", "性", "齢", "負担重量", "調教師所属", "調教師", "馬体重", "馬体重増減", "タイム", "着差", "上がり3F"]
 PAY = ["競馬場", "競走年月日", "レース番号", "レース名", "単勝組番", "単勝払戻金（円）", "単勝人気", "複勝組番1", "複勝払戻金1（円）", "複勝人気1", "複勝組番2", "複勝払戻金2（円）", "複勝人気2",
        "複勝組番3", "複勝払戻金3（円）", "複勝人気3", "枠複組番1", "枠複組番2", "枠複払戻金（円）", "枠複人気"]
 ODDS = ["競馬場", "競走年月日", "レース番号", "賭式", "番号1", "番号2", "番号3", "オッズ", "オッズ（最大）", "人気"]
@@ -34,7 +34,7 @@ def zipped(files, enc="utf-8"):
 def race_zip(day="20261221", post="2010", done=False):
     rows = [["大井", day, 11, post, "特別", '"聖夜特別, 記念"', 1600, "晴", "良", 12], ["門別", day, 1, "1500", "普通", "対象外", 1200, "晴", "良", 8]]
     fin = {2: 1, 1: 2, 9: 3}
-    horses = [["大井", day, 11, WAKU[i], "白", i + 1, f"テスト{i + 1}", "◇見習太郎" if i == 0 else "騎手" + str(i), (fin.get(i + 1, i + 5) if done else ""), ""] for i in range(12)]
+    horses = [["大井", day, 11, WAKU[i], "白", i + 1, f"テスト{i + 1}", "◇見習太郎" if i == 0 else "騎手" + str(i), (fin.get(i + 1, i + 5) if done else ""), "", "牝", 4, "54.0", "大井", "調教師" + str(i), 470 + i, "+2", "1:28.0" if done else "", "", 38.1 if done else ""] for i in range(12)]
     pay = [["大井", day, 11, "聖夜", 2, 330, 2, 2, 140, 2, 1, 110, 1, 9, 210, 4, 1, 2, '"1,120"', 1]] if done else []
     return zipped({f"{day}_racelist.csv": csv_text(RACELIST, rows), f"{day}_horselist.csv": csv_text(HORSE, horses), f"{day}_payback.csv": csv_text(PAY, pay)})
 
@@ -67,7 +67,8 @@ class Parser(unittest.TestCase):
         self.assertEqual(list(z["races"]), ["20261221-大井-11"])                         # 南関以外は残さない
         r = z["races"]["20261221-大井-11"]
         self.assertEqual((r["post"], r["dist"], r["name"]), ("20:10", 1600, "聖夜特別, 記念"))
-        self.assertEqual(r["entries"]["1"], {"no": 1, "waku": 1, "name": "テスト1", "jockey": "見習太郎", "place": 2, "out": None})
+        e = r["entries"]["1"]; self.assertEqual((e["no"], e["waku"], e["name"], e["jockey"], e["place"], e["trainer"], e["bw"], e["time"], e["last3f"]), (1, 1, "テスト1", "見習太郎", 2, "大井・調教師0", 470, "1:28.0", 38.1))
+        self.assertEqual(r["pays"], {"単勝": [["2", 330, 2]], "複勝": [["2", 140, 2], ["1", 110, 1], ["9", 210, 4]], "枠連": [["1-2", 1120, 1]]})
         self.assertEqual(r["pay"], {"2": 140, "1": 110, "9": 210})
         self.assertEqual(r["wakuPay"], {"pair": "1-2", "yen": 1120, "pop": 1})
 

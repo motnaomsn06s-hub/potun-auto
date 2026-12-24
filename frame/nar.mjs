@@ -73,7 +73,7 @@ async function table(stream, need, onRow) {
       head = Object.fromEntries(h.map((x, i) => [x, i])); continue;
     }
     if (!VENUES.some(v => line.startsWith(v) || line.startsWith('"' + v))) continue;
-    const c = cells(line), get = k => c[head[k]]; const venue = venueOf(get('競馬場')), date = day(get('競走年月日')), no = n(get('レース番号'));
+    const c = cells(line), get = k => k in head ? c[head[k]] : ''; const venue = venueOf(get('競馬場')), date = day(get('競走年月日')), no = n(get('レース番号'));
     if (!venue || !date || !(no >= 1 && no <= 12)) continue;
     kept++; onRow(raceId(date, venue, no), { venue, date, no }, get);
   }
@@ -82,34 +82,40 @@ async function table(stream, need, onRow) {
 const KEYS = ['競馬場', '競走年月日', 'レース番号'];
 
 // ZIP1つ → { races:{id:{...}}, stamp, kinds, bets }
-export async function readZip(buf, fileName = '') {
+export const PAYS = [['単勝', ['単勝組番'], '単勝払戻金(円)', '単勝人気'], ...[1, 2, 3].map(i => ['複勝', ['複勝組番' + i], `複勝払戻金${i}(円)`, '複勝人気' + i]), ['枠連', ['枠複組番1', '枠複組番2'], '枠複払戻金(円)', '枠複人気'], ['馬連', ['馬複組番1', '馬複組番2'], '馬複払戻金(円)', '馬複人気1'],
+  ...[1, 2, 3].map(i => ['ワイド', [`ワイド組番${i}馬番1`, `ワイド組番${i}馬番2`], `ワイド払戻金${i}(円)`, 'ワイド人気' + i]), ['枠単', ['枠単組番1', '枠単組番2'], '枠単払戻金(円)', '枠単人気'], ['馬単', ['馬単組番1', '馬単組番2'], '馬単払戻金(円)', '馬単人気1'],
+  ['3連複', [1, 2, 3].map(i => '3連複組番馬番' + i), '3連複払戻金(円)', '3連複人気'], ['3連単', [1, 2, 3].map(i => '3連単組番馬番' + i), '3連単払戻金(円)', '3連単人気']];
+// all：検証用に枠単・馬連も残す（画面では使わない）
+export async function readZip(buf, fileName = '', all = false) {
   const races = {}, kinds = new Set(), bets = new Set();
   const race = (id, base) => races[id] ||= { id, ...base };
   for await (const f of zipEntries(buf)) {
     if (/racelist/i.test(f.name)) {
       kinds.add('race');
-      await table(f.stream, [...KEYS, '発走時刻', '距離'], (id, b, g) => Object.assign(race(id, b), { post: hm(g('発走時刻')), name: nfkc(g('レース名')), dist: n(g('距離')), going: nfkc(g('馬場')), weather: nfkc(g('天候')), field: n(g('頭数')) }));
+      await table(f.stream, [...KEYS, '発走時刻', '距離'], (id, b, g) => Object.assign(race(id, b), { post: hm(g('発走時刻')), name: nfkc(g('レース名')), dist: n(g('距離')), going: nfkc(g('馬場')), turn: nfkc(g('回り')), corner: [8, 7, 6, 5, 4, 3, 2, 1].map(i => nfkc(g('コーナー通過順' + i))).find(Boolean) || null, weather: nfkc(g('天候')), field: n(g('頭数')) }));
     } else if (/horselist/i.test(f.name)) {
       await table(f.stream, [...KEYS, '枠番', '馬番', '馬名'], (id, b, g) => {
         const no = n(g('馬番')), waku = n(g('枠番')); if (!(no >= 1 && no <= 18) || !(waku >= 1 && waku <= 8)) return;
-        const r = race(id, b), st = nfkc(g('着順')); (r.entries ||= {})[no] = { no, waku, name: nfkc(g('馬名')), jockey: nfkc(g('騎手名')).replace(/^[^\p{L}]+/u, ''), place: n(st), out: /取消|除外|中止|失格/.test(st) ? st : null };
+        const r = race(id, b), st = nfkc(g('着順')); (r.entries ||= {})[no] = { no, waku, name: nfkc(g('馬名')), jockey: nfkc(g('騎手名')).replace(/^[^\p{L}]+/u, ''), place: n(st), sex: nfkc(g('性')), age: n(g('齢')), kg: nfkc(g('負担重量')), trainer: [nfkc(g('調教師所属')), nfkc(g('調教師'))].filter(Boolean).join('・'), bw: n(g('馬体重')), bwd: nfkc(g('馬体重増減')), time: nfkc(g('タイム')), margin: nfkc(g('着差')), last3f: n(g('上がり3F')), out: /取消|除外|中止|失格/.test(st) ? st : null };
       });
     } else if (/payback/i.test(f.name)) {
       await table(f.stream, [...KEYS, '複勝組番1', '複勝払戻金1(円)', '枠複組番1', '枠複組番2', '枠複払戻金(円)'], (id, b, g) => {
         const r = race(id, b), pay = {}, pair = n(g('枠複組番1')) && n(g('枠複組番2')) ? [n(g('枠複組番1')), n(g('枠複組番2'))].sort((x, y) => x - y).join('-') : null;
         for (let i = 1; i <= 3; i++) { const no = n(g('複勝組番' + i)), yen = n(g(`複勝払戻金${i}(円)`)); if (no && yen) pay[no] = yen; }
-        if (Object.keys(pay).length) r.pay = pay;
-        if (pair && n(g('枠複払戻金(円)'))) r.wakuPay = { pair, yen: n(g('枠複払戻金(円)')), pop: n(g('枠複人気')) };
-        const w = n(g('単勝組番')), wy = n(g('単勝払戻金(円)')); if (w && wy) r.winPay = { no: w, yen: wy };
+        if (Object.keys(pay).length) r.pay = { ...r.pay, ...pay };
+        for (const [k, nos, yen, pop] of PAYS) { const c = nos.map(x => n(g(x))), y = n(g(yen)); if (y && c.every(Boolean)) { const l = (r.pays ||= {})[k] ||= [], a = c.join(/単/.test(k) ? '→' : '-'); if (!l.some(x => x[0] === a)) l.push([a, y, n(g(pop))]); } }
+        if (pair && n(g('枠複払戻金(円)'))) r.wakuPay ||= { pair, yen: n(g('枠複払戻金(円)')), pop: n(g('枠複人気')) };
+        const w = n(g('単勝組番')), wy = n(g('単勝払戻金(円)')); if (w && wy) r.winPay ||= { no: w, yen: wy };
       });
     } else if (/odds/i.test(f.name)) {
       kinds.add('odds');
       await table(f.stream, [...KEYS, '賭式', '番号1', '番号2', 'オッズ'], (id, b, g) => {
-        const t = betOf(g('賭式')); if (!t || t === 'wakutan') return;
+        const t = betOf(g('賭式')) || (all && /^馬(連|番連勝)?複|^馬連$/.test(nfkc(g('賭式'))) ? 'umaren' : null); if (!t || (t === 'wakutan' && !all)) return;
         const o = n(g('オッズ')), a = n(g('番号1')); if (!(o >= 1) || !a) return;
         bets.add(t); const r = race(id, b), od = r.odds ||= { win: {}, place: {}, waku: {} };
         if (t === 'win') od.win[a] = o;
         else if (t === 'place') od.place[a] = [o, n(g('オッズ(最大)')) ?? o];
+        else if (t !== 'waku') { const c = n(g('番号2')); if (c) (od[t] ||= {})[t === 'umaren' ? [a, c].sort((x, y) => x - y).join('-') : `${a}-${c}`] = o; }
         else { const c = n(g('番号2')); if (a <= 8 && c >= 1 && c <= 8) od.waku[[a, c].sort((x, y) => x - y).join('-')] = o; }
       });
     }

@@ -16,14 +16,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node frame/scripts/verify-monthly.mjs "$RUNNER_TEMP/report.json"
+      # 取り込んだ月は GitHub のキャッシュ（非公開）に残し、公式へは1ファイル1回だけ取りに行く
+      - uses: actions/cache/restore@v4
+        with:
+          path: keep
+          key: frame-months-${{ github.run_id }}
+          restore-keys: frame-months-
+      - id: verify
+        run: node frame/scripts/verify-monthly.mjs "$RUNNER_TEMP/report.json"
+        env:
+          FRAME_KEEP: ${{ github.workspace }}/keep
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: keep
+          key: frame-months-${{ github.run_id }}
       - name: Save report
         run: |
           set -e
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git checkout --orphan frame-report
-          git rm -rfq .
+          git rm -rfq --cached .
+          git clean -fdxq -e keep
           cp "$RUNNER_TEMP/report.json" report.json
           git add report.json
           git commit -qm "南関の検証結果"
