@@ -31,7 +31,7 @@ class FramePostgres(unittest.TestCase):
             r = c.get('/api/frame/form?id=20261221-大井-11').json; self.assertTrue(r['ok'] and r['runs']['テスト2']); self.assertEqual(c.get('/api/frame/form?id=x').status_code, 400)
 
     def test_pages(self):
-        c = self.a.app.test_client(); r = c.get('/'); self.assertIn('FRAME SCOPE', r.get_data(as_text=True)); r.close()
+        c = self.a.app.test_client(); r = c.get('/'); self.assertIn('SCOPE FRAME', r.get_data(as_text=True)); r.close()
         r = c.get('/potun'); self.assertIn('api/status', r.get_data(as_text=True)); r.close()      # 前の地方版も開ける
         for n, m in self.a.FRAME_FILES.items():
             r = c.get('/frame/' + n); self.assertEqual((r.status_code, r.mimetype), (200, m)); r.close()

@@ -21,7 +21,7 @@ while True:
     time.sleep(20)
 time.sleep(100)                       # 起動後の最初の取り込みを待つ
 d = json.loads(get("/api/frame/day")[1]); rs = d["races"]
-ok = {"top": "FRAME SCOPE" in get("/")[1], "app": "raceView" in get("/frame/app.mjs")[1], "potun": "api/status" in get("/potun")[1],
+ok = {"top": "SCOPE FRAME" in get("/")[1], "app": "raceView" in get("/frame/app.mjs")[1], "potun": "api/status" in get("/potun")[1],
       "rules": "judge" in get("/frame/rules.mjs")[1], "patterns": "patternReport" in get("/frame/patterns.mjs")[1], "design": "--gold:#F3D58A" in get("/frame/app.css")[1], "scope": "8枠のスコープ" in get("/frame/scope.mjs")[1], "fonts": "unicode-range" in get("/frame/fonts.css")[1]}
 forms = []
 for k in sorted(rs)[:3]:               # 近走の取り込みの進み具合（足りなくても公開の失敗にはしない）

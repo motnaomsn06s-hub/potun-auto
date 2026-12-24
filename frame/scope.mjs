@@ -10,9 +10,11 @@ export function layout(map, min = 22) {
   const s = map.reduce((a, x) => a + x.expect, 0) || 1, free = 360 - min * map.length; let at = 0;
   return map.map(x => { const w = min + free * x.expect / s, o = { ...x, a0: at, a1: at + w, mid: at + w / 2 }; at += w; return o; });
 }
-export function scope(map, { size = 360, mark = null, risk = [], mini = false, center = '' } = {}) {
-  const c = 180, R = 122, r0 = mini ? 62 : 84, gap = mini ? 3 : 1.6, k = 46 / Math.max(.34, ...map.map(x => Math.abs(Math.log(x.ratio)))), out = [];
-  if (!mini) out.push(...Array.from({ length: 90 }, (_, i) => `<path d="M${P(c, 171, i * 4)}L${P(c, i % 5 ? 174 : 178, i * 4)}" stroke="${i % 5 ? '#2C2820' : '#5C5139'}" stroke-width="1"/>`));
+export function scope(map, { size = 360, mark = null, risk = [], mini = false, center = '', lit = 0, no = '' } = {}) {
+  const c = 180, R = 122, r0 = mini ? 72 : 84, gap = mini ? 3 : 1.6, k = 46 / Math.max(.34, ...map.map(x => Math.abs(Math.log(x.ratio)))), out = [];
+  if (!mini) out.push(...Array.from({ length: 90 }, (_, i) => `<path d="M${P(c, 171, i * 4)}L${P(c, i % 5 ? 174 : 178, i * 4)}" stroke="${i < lit ? '#F3D58A' : i % 5 ? '#2C2820' : '#5C5139'}" stroke-width="${i < lit ? 1.8 : 1}"/>`));
+  // まだオッズがないとき：8枠の色だけを薄く置く
+  if (!map.length) for (let i = 1; i <= 8; i++) out.push(`<path d="${sector(c, r0, R, i * 45 - 45 + gap, i * 45 - gap)}" fill="${mini ? '#1A1814' : COLOR[i]}" fill-opacity="${mini ? 1 : .2}"/>`);
   for (const x of layout(map)) {
     const r1 = Math.max(r0 + 8, Math.min(168, R + k * Math.log(x.ratio))), a0 = x.a0 + gap, a1 = x.a1 - gap, on = x.waku === mark, col = COLOR[x.waku], low = r1 < R, bad = risk.includes(x.waku);
     out.push(`<path d="${sector(c, r0, R, a0, a1)}" fill="#1A1814"/>`);
@@ -22,5 +24,6 @@ export function scope(map, { size = 360, mark = null, risk = [], mini = false, c
     if (!mini) { const [tx, ty] = P(c, (r0 + Math.max(r0 + 26, Math.min(r1, R))) / 2, x.mid).split(' '); out.push(`<text x="${tx}" y="${+ty + 7}" text-anchor="middle" font-family="Barlow Condensed" font-size="${x.a1 - x.a0 < 26 ? 18 : 22}" font-weight="700" fill="${low && !on ? '#F4F1EA' : INK[x.waku]}">${x.waku}</text>`); }
   }
   out.push(`<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#F4F1EA" stroke-opacity="${mini ? .75 : .85}" stroke-width="${mini ? 5 : 1.5}"/>`);
+  if (no !== '') out.push(`<text x="180" y="211" text-anchor="middle" font-family="Barlow Condensed" font-size="90" font-weight="800" fill="#F4F1EA">${no}<tspan font-size="52">R</tspan></text>`);
   return `<svg class="scope" viewBox="0 0 360 360" width="${size}" height="${size}" aria-hidden="true">${out.join('')}${center}</svg>`;
 }
