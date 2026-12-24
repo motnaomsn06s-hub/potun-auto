@@ -27,7 +27,7 @@ class FramePostgres(unittest.TestCase):
             call = d['races']['20261221-大井-11']['call']; self.assertEqual(call['fixed_at'], T.T(20, 7).isoformat()); self.assertEqual(c.get('/api/frame/score').json, {'ok': True, 'rows': [], 'wait': 1})
             files['race'] = T.race_zip(done=True)
             while now[0] < T.T(21, 30): a._leased_work('frame', f.step); now[0] += timedelta(seconds=15)
-            s = c.get('/api/frame/score').json; self.assertEqual((len(s['rows']), s['wait'], s['rows'][0]['pick']), (1, 0, call['pick'])); self.assertEqual(c.get('/api/frame/day?date=2026-12-21').json['races']['20261221-大井-11']['call'], call)
+            f.cache.v.clear(); s = c.get('/api/frame/score').json; self.assertEqual((len(s['rows']), s['wait'], s['rows'][0]['pick']), (1, 0, call['pick'])); self.assertEqual(c.get('/api/frame/day?date=2026-12-21').json['races']['20261221-大井-11']['call'], call)
             r = c.get('/api/frame/form?id=20261221-大井-11').json; self.assertTrue(r['ok'] and r['runs']['テスト2']); self.assertEqual(c.get('/api/frame/form?id=x').status_code, 400)
 
     def test_pages(self):
@@ -35,6 +35,12 @@ class FramePostgres(unittest.TestCase):
         r = c.get('/potun'); self.assertIn('api/status', r.get_data(as_text=True)); r.close()      # 前の地方版も開ける
         for n, m in self.a.FRAME_FILES.items():
             r = c.get('/frame/' + n); self.assertEqual((r.status_code, r.mimetype), (200, m)); r.close()
+        with patch.object(self.a, 'FRAME_VERSION', 'abc1234567'):      # 部品は版つきの場所から。同じ版だけ端末に残す
+            r = c.get('/'); page = r.get_data(as_text=True); self.assertEqual(r.headers['X-Frame-Scope'], 'abc1234567'); self.assertNotIn('/frame/v-0/', page); self.assertIn('/frame/v-abc1234567/app.mjs', page); r.close()
+            for n in self.a.FRAME_FILES:
+                r = c.get('/frame/v-abc1234567/' + n); self.assertEqual(r.status_code, 200); self.assertIn('immutable', r.headers['Cache-Control']); r.close()
+            r = c.get('/frame/v-older/app.mjs'); self.assertEqual((r.status_code, r.headers['Cache-Control']), (200, 'no-store')); r.close(); self.assertEqual(c.get('/frame/v-abc1234567/index.html').status_code, 404)
+        r = c.get('/sw.js'); self.assertEqual((r.status_code, r.mimetype, r.headers['Cache-Control']), (200, 'text/javascript', 'no-cache')); r.close()
         r = c.get('/frame/fonts/zen-900-0.woff2'); self.assertEqual((r.status_code, r.mimetype), (200, 'font/woff2')); r.close(); self.assertEqual(c.get('/frame/fonts/OFL-BarlowCondensed.txt').status_code, 404)
         self.assertEqual(c.get('/frame/index.html').status_code, 404); self.assertEqual(c.get('/frame/..%2fapp.py').status_code, 404)
 

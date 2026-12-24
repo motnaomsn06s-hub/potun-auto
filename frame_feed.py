@@ -11,6 +11,8 @@ import csv
 import io
 import json
 import re
+import threading
+import time
 import unicodedata
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -255,9 +257,42 @@ def download(kind):
         r.close()
 
 
+class Cache:
+    """画面に返すものを手元に持つ。古くなったら、まず手元のものを返し、裏で1本だけ作り直す。画面をデータベース待ちにしない。"""
+    def __init__(self, clock=time.monotonic): self.v, self.busy, self.lock, self.clock = {}, {}, threading.Lock(), clock
+
+    def get(self, key, fresh, stale, make):
+        with self.lock:
+            hit = self.v.get(key); age = self.clock() - hit[0] if hit else None
+            if hit and age < fresh: return hit[1]
+            job = self.busy.get(key); mine = job is None
+            if mine: job = self.busy[key] = threading.Event()
+        if hit and age < stale:
+            if mine: threading.Thread(target=self._quiet, args=(key, make, job), daemon=True, name="frame-cache").start()
+            return hit[1]
+        if mine: return self._run(key, make, job)
+        job.wait(20); hit = self.v.get(key)
+        return hit[1] if hit else make()
+
+    def _run(self, key, make, job):
+        try:
+            x = make()
+            with self.lock:
+                self.v[key] = (self.clock(), x)
+                while len(self.v) > 80: self.v.pop(min(self.v, key=lambda k: self.v[k][0]))
+            return x
+        finally:
+            with self.lock: self.busy.pop(key, None)
+            job.set()
+
+    def _quiet(self, *a):
+        try: self._run(*a)
+        except Exception: pass                                      # 次に開いたときにまた試す
+
+
 class Frame:
     def __init__(self, con, fetch=download, clock=lambda: datetime.now(JST), model=lambda: None):
-        self.con, self.fetch, self.clock, self.model, self.ready = con, fetch, clock, model, False
+        self.con, self.fetch, self.clock, self.model, self.ready, self.cache = con, fetch, clock, model, False, Cache()
 
     def init(self):
         c = self.con()
@@ -292,7 +327,9 @@ class Frame:
         month = None
         if not kind:
             last = max((t for t in (when("odds_try"), when("race_try"), when("month_at")) if t), default=None)
-            month = month_due(now, posts, st) if not last or (now - last).total_seconds() >= MIN_GAP else None
+            seen, gap = when("seen_at"), (now - last).total_seconds() if last else 1e9
+            watched = seen is not None and (now - seen).total_seconds() < 180          # 誰かが見ている間は、近走の取り込みを10分に1回までにする
+            month = month_due(now, posts, st) if gap >= (600 if watched else MIN_GAP) else None
             if not month: return "fix:" + ",".join(fixed) if fixed else None
             return self.month(month, now)
         c = self.con()                                # 取りに行く前に時刻を残す（失敗しても間隔を守る）
@@ -325,7 +362,7 @@ class Frame:
         try:
             z = read_zip(*self.fetch("month:" + k)); c = self.con()
             try:
-                n = sum(self._runs(c, r) for r in z["races"].values()); self._set(c, "month_ok_" + k, now.isoformat()); c.commit()
+                n = self._runs(c, *z["races"].values()); self._set(c, "month_ok_" + k, now.isoformat()); c.commit()
             finally:
                 c.close()
             return f"month:{k}:OK {n}"
@@ -333,10 +370,12 @@ class Frame:
             return f"month:{k}:ERR {type(e).__name__}: {str(e)[:200]}"
 
     @staticmethod
-    def _runs(c, r):
-        rows = runs_of(r)
-        for name, x in rows:
-            c.execute("INSERT INTO frame_runs(horse,race_id,date,payload) VALUES(%s,%s,%s,%s) ON CONFLICT(horse,race_id) DO NOTHING", (name, r["id"], r["date"], json.dumps(x, ensure_ascii=False)))
+    def _runs(c, *races):
+        # 1行ずつ送ると1か月分で数分かかるので、200行ずつまとめて送る
+        rows = [(name, r["id"], r["date"], json.dumps(x, ensure_ascii=False)) for r in races for name, x in runs_of(r)]
+        for i in range(0, len(rows), 200):
+            q = rows[i:i + 200]
+            c.execute("INSERT INTO frame_runs(horse,race_id,date,payload) VALUES " + ",".join(["(%s,%s,%s,%s)"] * len(q)) + " ON CONFLICT(horse,race_id) DO NOTHING", [v for x in q for v in x])
         return len(rows)
 
     def fix(self, rs, now):
@@ -414,7 +453,29 @@ class Frame:
         finally:
             c.close()
 
-    # ---- 画面へ渡す
+    # ---- 画面へ渡す（手元の控えから。開催日は20秒、過ぎた日は10分で作り直す）
+    def view_day(self, date=None):
+        now = self.clock(); old = bool(date) and date < now.date().isoformat()
+        d = self.cache.get(("day", date or ""), 600 if old else 20, 86400 if old else 150, lambda: self._seen(self.day(date)))
+        return {**d, "now": now.isoformat()}
+
+    def view_form(self, rid): return self.cache.get(("form", rid), 600, 86400, lambda: self.form(rid))
+    def view_score(self): return self.cache.get(("score",), 120, 86400, self.score)
+
+    def _seen(self, d):
+        """画面が見られている印。取り込みを譲るためだけに使う"""
+        now = self.clock()
+        if getattr(self, "_mark", None) is None or (now - self._mark).total_seconds() >= 60:
+            self._mark = now; threading.Thread(target=self._save_seen, args=(now,), daemon=True, name="frame-seen").start()
+        return d
+
+    def _save_seen(self, now):
+        try:
+            c = self.con()
+            try: self._set(c, "seen_at", now.isoformat()); c.commit()
+            finally: c.close()
+        except Exception: pass
+
     def day(self, date=None):
         if not self.ready: self.init()
         c = self.con()
@@ -444,14 +505,19 @@ _report = {"at": None, "data": None}
 
 
 def report(now=None):
-    """過去レースの検証結果（GitHub Actions の frame-verify が作る）。1時間に1回だけ見に行く。"""
-    import requests
+    """過去レースの検証結果（GitHub Actions の frame-verify が作る）。1時間に1回だけ、裏で見に行く。"""
     now = now or datetime.now(JST)
     if _report["at"] is None or now - _report["at"] > timedelta(hours=1):
         _report["at"] = now
-        try:
-            r = requests.get(REPORT_URL, timeout=(3, 8))
-            if r.status_code == 200: _report["data"] = r.json()
-        except Exception:
-            pass
+        t = threading.Thread(target=_load_report, daemon=True, name="frame-report"); t.start()
+        if _report["data"] is None: t.join(4)                       # 最初の1回だけ少し待つ
     return _report["data"]
+
+
+def _load_report():
+    import requests
+    try:
+        r = requests.get(REPORT_URL, timeout=(3, 8))
+        if r.status_code == 200: _report["data"] = r.json()
+    except Exception:
+        if _report["data"] is None: _report["at"] = datetime.now(JST) - timedelta(minutes=55)      # 5分後にもう一度

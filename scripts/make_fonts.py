@@ -31,5 +31,5 @@ for w, file in ((500, "zenkakugothicnew_ZenKakuGothicNew-Medium.ttf"), (900, "ze
             if runs and c == runs[-1][1] + 1: runs[-1][1] = c
             else: runs.append([c, c])
         rng = ",".join(f"U+{a:X}" if a == b else f"U+{a:X}-{b:X}" for a, b in runs)
-        css.append(f'@font-face{{font-family:"Zen Kaku Gothic New";font-weight:{"100 500" if w == 500 else "600 900"};font-display:swap;src:url(fonts/zen-{w}-{i}.woff2) format("woff2");unicode-range:{rng}}}')
+        css.append(f'@font-face{{font-family:"Zen Kaku Gothic New";font-weight:{"100 500" if w == 500 else "600 900"};font-display:swap;src:url(/frame/fonts/zen-{w}-{i}.woff2) format("woff2");unicode-range:{rng}}}')
 (root / "fonts.css").write_text("/* scripts/make_fonts.py が作る */\n" + "\n".join(css) + "\n", encoding="utf-8")

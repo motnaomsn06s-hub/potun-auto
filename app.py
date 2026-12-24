@@ -1581,9 +1581,20 @@ def due(capture=True,maintenance=True,async_capture=False):
 # FRAME SCOPE（南関専用）がトップ画面。以前の地方版は /potun にそのまま残す。
 FRAME=Frame(con,model=lambda:(frame_report() or {}).get("model"))
 FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","rules.mjs","patterns.mjs","form.mjs","evolve.mjs","scope.mjs")}|{"app.css":"text/css","fonts.css":"text/css","icon.png":"image/png"}
+FRAME_VERSION=re.sub(r"[^0-9a-zA-Z]","",(os.environ.get("RENDER_GIT_COMMIT") or "")[:10]) or "dev"
 @app.route("/")
 def home():
- r=send_from_directory(os.path.join(app.root_path,"frame"),"index.html",max_age=0);r.headers["Cache-Control"]="no-cache";return r
+ # 部品の置き場所に版を入れる（/frame/v-版/…）。同じ版の部品は端末に残るので、2回目からは取り直さない
+ with open(os.path.join(app.root_path,"frame","index.html"),encoding="utf-8") as f:page=f.read().replace("/frame/v-0/",f"/frame/v-{FRAME_VERSION}/")
+ r=app.make_response(page);r.headers.update({"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-cache","X-Frame-Scope":FRAME_VERSION});return r
+@app.route("/sw.js")
+def frame_sw():
+ r=send_from_directory(os.path.join(app.root_path,"frame"),"sw.js",mimetype="text/javascript",max_age=0);r.headers["Cache-Control"]="no-cache";return r
+@app.route("/frame/v-<version>/<name>")
+def frame_asset_versioned(version,name):
+ r=app.make_response(frame_asset(name))
+ if r.status_code==200:r.headers["Cache-Control"]="public, max-age=31536000, immutable" if version==FRAME_VERSION and version!="dev" else "no-store"
+ return r
 @app.route("/potun")
 def potun_home():return send_from_directory(".","index.html")
 @app.route("/frame/<name>")
@@ -1597,17 +1608,17 @@ def frame_font(name):
  return send_from_directory(os.path.join(app.root_path,"frame","fonts"),name,mimetype="font/woff2",max_age=2592000)
 @app.route("/api/frame/day")
 def frame_day():
- try:return jsonify(version=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],**FRAME.day(request.args.get("date")))
+ try:return jsonify(version=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],**FRAME.view_day(request.args.get("date")))
  except Exception as e:return jsonify(ok=False,error=f"{type(e).__name__}: {str(e)[:200]}"),503
 @app.route("/api/frame/form")
 def frame_form():
  # 指数と展開に使う近走（公式の月次ファイルからためたもの）
  if not re.fullmatch(r"\d{8}-(浦和|船橋|大井|川崎)-\d{2}",request.args.get("id") or ""):return jsonify(ok=False,error="bad id"),400
- try:return jsonify(FRAME.form(request.args["id"]))
+ try:return jsonify(FRAME.view_form(request.args["id"]))
  except Exception as e:return jsonify(ok=False,error=f"{type(e).__name__}: {str(e)[:200]}"),503
 @app.route("/api/frame/score")
 def frame_score():
- try:return jsonify(FRAME.score())
+ try:return jsonify(FRAME.view_score())
  except Exception as e:return jsonify(ok=False,error=f"{type(e).__name__}: {str(e)[:200]}"),503
 @app.route("/api/frame/report")
 def frame_report_api():return jsonify(ok=True,report=frame_report())

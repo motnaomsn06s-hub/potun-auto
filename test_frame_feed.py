@@ -2,6 +2,8 @@
 import io
 import json
 import re
+import threading
+import time
 import shutil
 import sqlite3
 import subprocess
@@ -148,6 +150,32 @@ class Store(unittest.TestCase):
 
     def test_missing_bracket_odds_are_reported(self):
         self.files = {"race": race_zip(), "odds": odds_zip(waku=False)}; self.run_until(T(20, 0)); self.assertIn("枠連が入っていません", self.f.day()["error"])
+
+    def test_months_come_in_bulk_and_step_aside_while_someone_is_watching(self):
+        self.files = {"race": race_zip(), "odds": odds_zip()} | {f"month:{y}-{m:02d}": race_zip(day=f"{y}{m:02d}05", done=True) for y in (2025, 2026) for m in range(1, 13)}
+        self.now = T(22, 0); self.run_until(T(22, 20)); got = [t for k, t in self.calls if k.startswith("month:")]
+        self.assertGreaterEqual(len(got), 7); self.assertGreaterEqual(min((b - a).total_seconds() for a, b in zip(got, got[1:])), 120)
+        n = self.keep.execute("SELECT COUNT(*) AS n FROM frame_runs").fetchone()["n"]; self.assertGreater(n, 7 * 4); self.assertTrue(self.f.view_form("20261221-大井-11")["runs"])
+        self.calls.clear(); end = T(22, 45)
+        while self.now < end: self.f._save_seen(self.now); self.f.step(); self.now += timedelta(seconds=15)
+        self.assertLessEqual(len([1 for k, t in self.calls if k.startswith("month:")]), 3)
+
+    def test_screens_do_not_wait_for_the_database(self):
+        t = [0.0]; k = F.Cache(lambda: t[0]); made = []; gate = threading.Event()
+        def make(): made.append(1); return len(made)
+        self.assertEqual([k.get("a", 20, 150, make) for _ in range(3)], [1, 1, 1])
+        def slow(): gate.wait(5); return make()
+        t[0] = 60; self.assertEqual([k.get("a", 20, 150, slow) for _ in range(5)], [1] * 5); gate.set()      # 古い控えをすぐ返し、裏で1回だけ作り直す
+        end = time.time() + 5
+        while k.busy and time.time() < end: time.sleep(.01)
+        self.assertEqual((k.get("a", 20, 150, make), len(made)), (2, 2))
+        t[0] = 999; out = []; ts = [threading.Thread(target=lambda: out.append(k.get("a", 20, 150, make))) for _ in range(6)]
+        for x in ts: x.start()
+        for x in ts: x.join()
+        self.assertEqual((set(out), len(made)), ({3}, 3))
+        def bad(): raise RuntimeError("だめ")
+        with self.assertRaises(RuntimeError): k.get("b", 20, 150, bad)
+        self.assertEqual(k.get("b", 20, 150, make), 4)
 
     def test_only_new_tables(self):
         names = re.findall(r"(?:TABLE IF NOT EXISTS|INTO|FROM|UPDATE|JOIN) (\w+)", Path(F.__file__).read_text(encoding="utf-8"))

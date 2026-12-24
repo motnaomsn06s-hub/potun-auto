@@ -143,7 +143,7 @@ function resultCard(v) {
   return sec('結果', '', `<div class="rl">${rows.map(e => `<div><b class="n pl">${e.place}</b>${cloth(e.no, e.waku)}<div><p>${esc(e.name)}</p><small>${esc(e.jockey)}　${esc(e.sex || '')}${e.age || ''}　${e.bw ? `${e.bw}kg${e.bwd ? `(${esc(e.bwd)})` : ''}` : ''}</small></div><p class="ti"><b class="n">${esc(showTime(e.time))}</b><small>${o.get(e.no) ? o.get(e.no).rank + '番人気' : ''}</small></p></div>`).join('')}</div>${x.rows.length > 3 ? `<button class="more" data-act="rows"><span>${allRows ? '3着までにする' : '全着順を見る'}</span></button>` : ''}${x.pays ? `<div class="py">${KIND.map(k => x.pays[k]?.length ? `<div><span>${k}</span><div>${x.pays[k].map(([c, y, p]) => `<p><b class="n">${esc(c)}</b><b class="n y">${y.toLocaleString()}<small>円</small></b><small>${p ? p + '番人気' : ''}</small></p>`).join('')}</div></div>` : '').join('')}</div>` : ''}`);
 }
 function race(id) {
-  const back = `<a class="bk" href="#/" aria-label="レース一覧">${ico('M15 5l-7 7 7 7')}</a>`, r = db[id]; if (!r) return `<header class="bar">${back}</header><p class="none">${info.now ? 'このレースのデータがありません。' : '読み込み中…'}</p>`;
+  const back = `<a class="bk" href="#/" aria-label="レース一覧">${ico('M15 5l-7 7 7 7')}</a>`, r = db[id]; if (!r) return `<header class="bar">${back}</header><p class="none">${fresh ? 'このレースのデータがありません。' : '読み込み中…'}</p>`;
   const v = raceView(r, Date.now(), model()), on = v.state !== 'wait', open = v.left > 0 && !v.result;
   return `<header class="bar rc">${back}<h1>${v.venue}<b class="n">${v.no}R</b></h1><span class="sp"></span>${RELOAD}${starBtn(id)}</header>
   <div class="mt"><div><p>${esc(v.name)}</p><p class="sm">${v.dist ? `ダ${v.dist}m　` : ''}${v.runners}頭${v.going ? `　${esc(v.going)}` : ''}</p></div><div>${open ? `<p class="cd" data-post="${postMs(r)}">${cd(postMs(r) - Date.now())}</p>` : `<b class="n">${v.post || '--:--'}</b>`}<small>${open ? `${v.post} 発走` : v.result ? '確定' : '発走済み'}</small></div></div>
@@ -187,25 +187,37 @@ function render() {
 }
 async function getForm(id) { if (!id || form[id]?.runs) return; try { const j = await (await fetch('/api/frame/form?id=' + encodeURIComponent(id))).json(); form[id] = j.ok ? j : null; } catch { form[id] = null; } render(); }
 const raceId = () => { const h = decodeURIComponent(location.hash); return h.startsWith('#/race/') ? h.slice(7) : null; };
+// 前に開いたときの控えをまず出し、裏で最新を取りに行く。サーバーが眠っていたら、起きるまで聞き直す
+let auto = true, fresh = false, tries = 0, again = 0;
+const ask = async (u, ms = 25000) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(u, { cache: 'no-store', signal: c.signal }), j = await r.json(); if (!r.ok || !j.ok) throw Error(j.error); return j; } finally { clearTimeout(t); } };
+const today = t => new Date(Date.parse(t) + 9 * 36e5).toISOString().slice(0, 10);
+function take(j) {
+  for (const x of Object.values(j.races)) for (const s of x.snaps) if (typeof s.at === 'string') s.at = Date.parse(s.at);
+  db = { ...db, ...j.races }; dates = j.dates; if (auto) { const t = today(j.now); date = dates.includes(t) ? t : j.date; } info = j;
+}
 async function sync() {
-  const id = raceId(), m = /^(\d{4})(\d\d)(\d\d)-/.exec(id || ''), want = m ? `${m[1]}-${m[2]}-${m[3]}` : date;
+  const id = raceId(), m = /^(\d{4})(\d\d)(\d\d)-/.exec(id || ''), want = m ? `${m[1]}-${m[2]}-${m[3]}` : auto ? null : date; clearTimeout(again);
   try {
-    const r = await fetch('/api/frame/day' + (want ? '?date=' + want : ''), { cache: 'no-store' }), j = await r.json(); if (!r.ok || !j.ok) throw Error(j.error);
-    for (const x of Object.values(j.races)) for (const s of x.snaps) s.at = s.at ? Date.parse(s.at) : null;
-    db = { ...db, ...j.races }; dates = j.dates; if (!date) { const t = new Date(Date.parse(j.now) + 9 * 36e5).toISOString().slice(0, 10); date = dates.includes(t) ? t : j.date; } info = j; err = j.error ? `公式のデータを取れませんでした。${j.error}` : '';
-  } catch { err = '最新のデータを取れませんでした。少し待って、更新を押してください。'; }
+    let j = await ask('/api/frame/day' + (want ? '?date=' + want : '')); take(j); if (!want && date !== j.date) take(j = await ask('/api/frame/day?date=' + date));
+    fresh = true; tries = 0; err = j.error ? `公式のデータを取れませんでした。${j.error}` : ''; if (auto && j.date === date) save('day', j);
+  } catch {
+    tries++; if (tries <= 20) again = setTimeout(sync, tries < 4 ? 3000 : 8000);
+    err = tries > 20 ? '最新のデータを取れませんでした。少し待って、更新を押してください。' : tries < 2 ? err : info.now ? '前回の画面です。最新のデータを取りに行っています。' : 'サーバーを起こしています。1分ほどかかることがあります。';
+  }
   render(); getForm(raceId());
 }
-async function syncScore() { try { const j = await (await fetch('/api/frame/score', { cache: 'no-store' })).json(); if (j.ok) { score = j; render(); } } catch { /* 採点がなくても画面は使える */ } }
-async function syncReport() { try { const j = await (await fetch('/api/frame/report')).json(); if (j.report) { report = j.report; render(); } } catch { /* 成績がなくても画面は使える */ } }
+async function syncScore() { try { const j = await (await fetch('/api/frame/score', { cache: 'no-store' })).json(); if (j.ok) { score = j; save('score', j); render(); } } catch { /* 採点がなくても画面は使える */ } }
+async function syncReport() { try { const j = await (await fetch('/api/frame/report')).json(); if (j.report) { report = j.report; save('report', report); render(); } } catch { /* 成績がなくても画面は使える */ } }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const a = b.dataset.act;
   if (b.dataset.star) { const id = b.dataset.star; mine.has(id) ? mine.delete(id) : mine.add(id); save('mine', [...mine]); render(); }
-  else if (b.dataset.date) { date = b.dataset.date; panel(); if (raceId()) location.hash = '#/'; render(); sync(); }
+  else if (b.dataset.date) { date = b.dataset.date; auto = false; panel(); if (raceId()) location.hash = '#/'; render(); sync(); }
   else if (b.dataset.tab) { tab = b.dataset.tab; save('tab', tab); render(); }
   else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'reload') sync(); else if (a === 'close') panel(); else if (a === 'days') panel(true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') panel(); });
 addEventListener('hashchange', () => { err = ''; allRows = allIndex = false; panel(); render(); scrollTo(0, 0); sync(); });
 setInterval(() => { for (const el of document.querySelectorAll('[data-post]')) { const t = cd(el.dataset.post - Date.now()); if (el.innerHTML !== t) el.innerHTML = t; } }, 1000);
-render(); sync(); syncReport(); syncScore(); setInterval(() => document.hidden || sync(), 60000); setInterval(() => document.hidden || syncScore(), 600000); document.addEventListener('visibilitychange', () => document.hidden || sync());
+{ const j = load('day', null); report = load('report', null); score = load('score', null); if (j?.races) try { take(j); } catch { info = {}; } }
+render(); sync().then(() => { syncReport(); syncScore(); }); setInterval(() => document.hidden || sync(), 60000); setInterval(() => { if (!document.hidden) { syncScore(); syncReport(); } }, 600000); document.addEventListener('visibilitychange', () => document.hidden || sync());
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { /* なくても動く */ });
