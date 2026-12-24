@@ -1,7 +1,7 @@
 process.on('unhandledRejection', e => { console.log('誤り', e); process.exit(1); }); setTimeout(() => { console.log('誤り 時間切れ'); process.exit(1); }, 170000).unref();
 // 画面の確認用：実際の1日分のデータで、作業中の版をスマホの幅で撮り、画像をログに出す
 import { execSync, spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
-const sh = c => execSync(c, { stdio: ['ignore', 'pipe', 'inherit'] }).toString(), nap = ms => new Promise(r => setTimeout(r, ms)), REF = 'frame-flow';
+const sh = c => execSync(c, { stdio: ['ignore', 'pipe', 'inherit'] }).toString(), nap = ms => new Promise(r => setTimeout(r, ms)), REF = 'frame-sand';
 sh(`git fetch -q --depth 1 origin ${REF} && git worktree add -q -f /tmp/app FETCH_HEAD && gunzip -c frame/lab/report_new.json.gz > /tmp/report.json`); sh('BIG=1 QUIET=1 node frame/lab/y2.mjs');
 const T = { a: ['14:06', 8101], b: ['13:42', 8102], c: ['08:00', 8103], d: ['21:30', 8104] }; const kids = Object.values(T).map(([AT, port]) => spawn('python3', ['frame/lab/shot/day.py', '0', String(port), '/tmp/app'], { stdio: 'inherit', env: { ...process.env, AT } }));
 kids.push(spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run', '--hide-scrollbars', '--remote-debugging-port=9333', '--user-data-dir=/tmp/chrome', 'about:blank'], { stdio: ['ignore', 'ignore', 'inherit'] })); for (let i = 0; i < 40; i++) { await nap(1000); if (await fetch('http://127.0.0.1:9333/json/version').then(r => r.ok, () => false)) break; }
