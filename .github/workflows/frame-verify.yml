@@ -32,6 +32,12 @@ jobs:
           path: keep
           key: frame-months-${{ github.run_id }}
           restore-keys: frame-months-
+      - uses: actions/cache/restore@v4
+        if: inputs.lab != ''
+        with:
+          path: late
+          key: late-odds-${{ github.run_id }}
+          restore-keys: late-odds-
       - name: Lab
         if: inputs.lab != ''
         env:
@@ -42,6 +48,11 @@ jobs:
             frame/lab/*.mjs) node "$LAB" ;;
             *) exit 1 ;;
           esac
+      - uses: actions/cache/save@v4
+        if: always() && inputs.lab == 'frame/lab/late2.py'
+        with:
+          path: late
+          key: late-odds-${{ github.run_id }}
       - id: verify
         if: inputs.lab == ''
         run: node frame/scripts/verify-monthly.mjs "$RUNNER_TEMP/report.json"
