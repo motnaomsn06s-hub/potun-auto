@@ -115,3 +115,35 @@ def judge(race, odds, base=None, model=None):
     every_frame = {w: build(w) for w in mr}; a, b = every_frame[mr[1]], every_frame[mr[2]]; main, other = (b, a) if b["gap"] > a["gap"] else (a, b)
     return {**main, "z": round(main["z"], 3), "win": mats[main["pick"]]["win"], "pickRank": mats[main["pick"]]["rank"], "other": other["waku"], "level": "skip" if main["sub"] or main["gap"] <= 0 else "see" if main["z"] >= SEE else "normal", "risk": [h["no"] for h in sorted(hs, key=lambda h: rank[h["no"]]) if rank[h["no"]] <= 3 and not every_frame[h["waku"]]["sub"] and every_frame[h["waku"]]["z"] <= -GAP],
             "buys": [] if m["pullHot"] is None else sorted((n for n, h in mats.items() if h["pull"] is not None and h["pull"] >= m["pullHot"]), key=lambda n: -mats[n]["pull"]), "rule": RULE, "model": m.get("source") or ""}
+
+
+AXIS_MIN = 9
+
+
+def _top3(p, l2, l3):
+    n = len(p); w2, w3 = [x ** l2 for x in p], [x ** l3 for x in p]; W2, W3 = sum(w2), sum(w3); out = [0.0] * n
+    for i in range(n):
+        for j in range(n):
+            if i == j: continue
+            q = p[i] * w2[j] / (W2 - w2[i]); d = W3 - w3[i] - w3[j]; out[i] += q; out[j] += q
+            for k in range(n):
+                if k != i and k != j: out[k] += q * w3[k] / d
+    return out
+
+
+def axis(race, odds, model=None):
+    """軸馬（frame/axis.mjs と同じ式）。重みがまだ決まっていないか、材料が足りなければ None。"""
+    m = {**MODEL, **{k: v for k, v in (model or {}).items() if v is not None}}; w = (m.get("axis") or {}).get("w")
+    every = horses_of(race, odds); hs = runners(every)
+    if not w or len(hs) < AXIS_MIN: return None
+    ep, ef = expected(hs, m["lambda"]); mk = market(odds.get("waku") or {}, ep)
+    if not mk or len(mk[0]) < len(ep) * .9 or len(ef) < 4: return None
+    gone, t = {h["waku"] for h in every if h["gone"]}, _top3(win_probs(hs), *m["top3"]); order = sorted(range(len(hs)), key=lambda i: (hs[i]["win"], hs[i]["no"])); best = None
+    cap = lambda v: min(1.5, max(0.0, v))
+    for k, i in enumerate(order):
+        h, l = hs[i], math.log(t[i] / (1 - t[i])); f = h["waku"]; own = sum(x["waku"] == f for x in hs); E = ef[f]; e = math.log(E)
+        pull = 0 if f in gone else math.log(max(mk[1].get(f, 0), 1e-6) / E) - _dot([1, e, e * e, own == 2, own >= 3], m["bias"])
+        nx, pv = (hs[order[k + 1]] if k + 1 < len(order) else None), (hs[order[k - 1]] if k else None)
+        s = _dot([1, l, l * l * (1 if l > 0 else -1), max(-.7, min(.7, pull)), cap(math.log(nx["win"] / h["win"])) if nx else 0, cap(math.log(h["win"] / pv["win"])) if pv else 0], w); p = 1 / (1 + math.exp(-s))
+        if best is None or p > best["p"]: best = {"no": h["no"], "waku": f, "rank": k + 1, "win": h["win"], "p": p, "f": round(max(-.7, min(.7, pull)), 4)}
+    return {**best, "p": round(best["p"], 4), "grade": "high" if best["p"] >= .85 and best["f"] > -.07 else "mid" if best["p"] >= .7 else "low"}

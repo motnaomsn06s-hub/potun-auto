@@ -7,6 +7,7 @@ import { readZip, toHorses } from '../nar.mjs';
 import { mergeInto, rowsFrom } from '../view.mjs';
 import { runReport } from '../verify.mjs';
 import { evolveReport } from '../evolve.mjs';
+import { axisReport } from '../axis.mjs';
 import { runsOf } from '../form.mjs';
 const BASE = 'https://www.keiba.go.jp/KeibaWeb/DataDownload/', WAIT = 130_000, out = process.argv[2] || 'report.json', from = process.argv[3] || '2025-07', ODDS_FROM = '2026-03';   // 枠連を含むオッズは2026年3月から。その前は近走用にレース情報だけ
 const now = new Date(Date.now() + 9 * 36e5), months = [];
@@ -42,7 +43,7 @@ for (const { y, m, path, file, late } of todo.sort((a, b) => a.late - b.late)) {
 }
 const all = Object.values(db).filter(r => r.entries), rows = rowsFrom(db).filter(r => r.waku), rep = runReport(rows);
 const full = all.map(r => { const o = r.snaps.at(-1)?.odds; return { ...r, horses: toHorses(r, o), waku: o?.waku, um: o?.um, wide: o?.wide }; }), odd = all.find(r => r.snaps.length && r.pay);
-const next = evolveReport(full, rep.model);
+const next = evolveReport(full, rep.model), ax = axisReport(full, rep.model); if (ax) { next.axis = ax; if (next.model) next.model.axis = { w: ax.w }; }
 console.log('レース', all.length, 'オッズあり', all.filter(r => r.snaps.length).length, ...['waku', 'um', 'wide'].flatMap(k => [k, all.filter(r => Object.keys(r.snaps.at(-1)?.odds[k] || {}).length).length]), '払戻あり', all.filter(r => r.pay).length, 'コーナーあり', all.filter(r => r.corners?.length).length, '成績の欄', JSON.stringify(next.rec));
 // 画像づくり用：頭がそろうレース（例 20261203-大井）の中身と、その日より前の近走をログに出す
 if (process.env.FRAME_SHOW) for (const r of all.filter(x => x.id.startsWith(process.env.FRAME_SHOW))) {

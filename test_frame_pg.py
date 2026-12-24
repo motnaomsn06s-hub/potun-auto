@@ -24,7 +24,7 @@ class FramePostgres(unittest.TestCase):
             self.assertEqual(r.status_code, 200, r.get_data(as_text=True)); d = r.json
             self.assertEqual(list(d['races']), ['20261221-大井-11']); self.assertGreaterEqual(len(d['races']['20261221-大井-11']['snaps']), 4); self.assertEqual(d['error'], '')
             self.assertIn('waku', d['races']['20261221-大井-11']['snaps'][0]['odds'])
-            call = d['races']['20261221-大井-11']['call']; self.assertEqual(call['fixed_at'], T.T(20, 7).isoformat()); self.assertEqual(c.get('/api/frame/score').json, {'ok': True, 'rows': [], 'wait': 1})
+            call = d['races']['20261221-大井-11']['call']; self.assertEqual(call['fixed_at'], T.T(20, 7).isoformat()); self.assertEqual(c.get('/api/frame/score').json, {'ok': True, 'rows': [], 'axes': [], 'wait': 1})
             files['race'] = T.race_zip(done=True)
             while now[0] < T.T(21, 30): a._leased_work('frame', f.step); now[0] += timedelta(seconds=15)
             f.cache.v.clear(); s = c.get('/api/frame/score').json; self.assertEqual((len(s['rows']), s['wait'], s['rows'][0]['pick']), (1, 0, call['pick'])); self.assertEqual(c.get('/api/frame/day?date=2026-12-21').json['races']['20261221-大井-11']['call'], call)
