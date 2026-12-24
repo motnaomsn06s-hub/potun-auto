@@ -5,6 +5,7 @@ import { VENUES } from './frame/nar.mjs';
 import { faults, levelOf } from './frame/dansou.mjs';
 import { expectedFrames, winProbs, top3Probs, frameGaps, exactaProbs, runners } from './frame/frame.mjs';
 import { MODEL } from './frame/model.mjs';
+import { scope, layout, COLOR } from './frame/scope.mjs';
 import { raceView, pickBoard } from './frame/view.mjs';
 import { rowsOf, fitModel, verify, verdict, TESTS } from './frame/verify.mjs';
 const close = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`), sum = a => a.reduce((s, x) => s + x, 0);
@@ -58,5 +59,8 @@ for (const [power, want] of [[4, 'plus'], [0, 'none']]) {
 assert.ok(runners([{ no: 1, waku: 9, win: 2 }]).length === 0);
 // 対象は南関だけ。画面に中央の話を出さない
 assert.deepEqual(VENUES, ['浦和', '船橋', '大井', '川崎']);
-for (const f of ['app.mjs', 'view.mjs', 'verify.mjs', 'rules.mjs', 'patterns.mjs', 'index.html']) assert.ok(!/中央|JRA/.test(readFileSync(new URL('./frame/' + f, import.meta.url), 'utf8')), f);
+for (const f of ['app.mjs', 'view.mjs', 'verify.mjs', 'rules.mjs', 'patterns.mjs', 'scope.mjs', 'index.html']) assert.ok(!/中央|JRA/.test(readFileSync(new URL('./frame/' + f, import.meta.url), 'utf8')), f);
+// 計器：扇は1周ぴったり、重ならず、見込みより売れた枠だけ輪の外に出る
+{ const map = [1, 2, 3, 4, 5, 6, 7, 8].map(w => ({ waku: w, expect: w === 4 ? .7 : .1, ratio: w === 6 ? 1.4 : w === 2 ? .7 : 1 })), l = layout(map); close(l[0].a0, 0); close(l.at(-1).a1, 360, 1e-6); l.forEach((x, i) => i && close(x.a0, l[i - 1].a1)); assert.ok(l[3].a1 - l[3].a0 > 2 * (l[0].a1 - l[0].a0) && l.every(x => x.a1 - x.a0 >= 22));
+  const s = scope(map, { mark: 6 }), out = n => new RegExp(`fill="${COLOR[n]}" fill-opacity="(1|.8)"/></g>`).test(s); assert.ok(out(6)); assert.ok(!/NaN|undefined/.test(s + scope([], {}) + scope(map, { mini: true }))); assert.equal((s.match(/class="wedge/g) || []).length, 8); }
 console.log('FRAME SCOPE: すべて通過');

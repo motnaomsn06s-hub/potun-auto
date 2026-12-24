@@ -1,176 +1,189 @@
 import { VENUES } from './nar.mjs';
 import { raceView, postMs } from './view.mjs';
 import { marketFrames } from './frame.mjs';
-import { compare, PLACE_GAP, EXTREME, MIN_FIELD } from './rules.mjs';
+import { compare, PLACE_GAP, EXTREME, MIN_FIELD, TYPES } from './rules.mjs';
 import { TESTS, verdict } from './verify.mjs';
 import { NEW_TESTS } from './evolve.mjs';
 import { MODEL } from './model.mjs';
 import { index, fourth, PARTS, showTime } from './form.mjs';
 import { boot, mean } from './stats.mjs';
+import { scope, COLOR, INK } from './scope.mjs';
 
-const $ = s => document.querySelector(s), main = $('#main'), sheet = $('#sheet'), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav'), sheet = $('#sheet'), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('frame:' + k)) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('frame:' + k, JSON.stringify(v)); } catch { /* 保存できなくても画面は使える */ } };
-let db = {}, dates = [], date = null, info = {}, report = null, err = '', mine = new Set(load('mine', [])), open = load('others', true), only = load('only', false), allRows = false, allIndex = false, score = null;
+let db = {}, dates = [], date = null, info = {}, report = null, err = '', mine = new Set(load('mine', [])), tab = load('tab', 'all'), allRows = false, allIndex = false, score = null;
 const form = {}, model = () => ({ ...MODEL, ...(report?.model || {}) }), LEVEL = { see: '注目', normal: 'ふつう', skip: '見送り' };
-const pct = (v, d = 0) => (100 * v).toFixed(d) + '%', od = v => v == null ? '―' : v.toFixed(1), sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v), clock = t => new Date(t).toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' });
-const jday = d => { const [, m, x] = d.split('-').map(Number); return `${m}/${x}（${'日月火水木金土'[new Date(d + 'T00:00:00Z').getUTCDay()]}）`; };
-const f = (h, c = '') => `<span class="f k${h.waku} ${c}">${h.no}</span>`, fw = (w, c = 'o') => `<span class="f k${w} ${c}">${w}</span>`;
-const STAR = 'M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z', star = n => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="${STAR}"/></svg>`;
-const ico = (d, n = 18, w = 2) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const RELOAD = `<button class="ic" data-act="reload" aria-label="更新する">${ico('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7')}</button>`;
-const starBtn = (id, n = 22) => `<button class="st ${mine.has(id) ? 'on' : ''}" data-star="${id}" aria-pressed="${mine.has(id)}" aria-label="${mine.has(id) ? 'マイレースから外す' : 'マイレースに入れる'}">${star(n)}</button>`;
-const STATE = { done: '判定盤面 取得済', live: '現在盤面の読み', wait: '盤面待ち' };
-const link = id => '#/race/' + encodeURIComponent(id);
-const left = v => v.result ? '確定' : v.left == null ? '' : v.left > 0 ? v.left >= 100 ? `あと${Math.floor(v.left / 60)}時間${v.left % 60}分` : `あと${v.left}分` : '発走済';
+const GOLD = '#F3D58A', WARN = '#FF6B4A', DIM = '#A9A294', WHITE = '#F4F1EA';
+const pct = (v, d = 0) => (100 * v).toFixed(d) + '%', od = v => v == null ? '―' : v.toFixed(1), sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v), clock = t => new Date(t).toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }), bai = v => v.toFixed(2) + '倍', pt = v => (v >= 0 ? '+' : '−') + Math.abs(100 * v).toFixed(1);
+const jday = d => { const [, m, x] = d.split('-').map(Number); return [`${m}/${x}`, '日月火水木金土'[new Date(d + 'T00:00:00Z').getUTCDay()]]; };
+const cloth = (no, waku, c = '') => `<span class="c ${c}" style="background:${COLOR[waku]};color:${INK[waku]}">${no}</span>`, link = id => '#/race/' + encodeURIComponent(id), num = (v, u = '', c = '') => `<b class="n ${c}">${v}${u ? `<small>${u}</small>` : ''}</b>`;
+const STAR = 'M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z';
+const starBtn = id => `<button class="st" data-star="${id}" aria-pressed="${mine.has(id)}" aria-label="${mine.has(id) ? 'マイレースから外す' : 'マイレースに入れる'}"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="${STAR}" fill="${mine.has(id) ? GOLD : 'none'}" stroke="${mine.has(id) ? GOLD : '#6E685C'}" stroke-width="1.6" stroke-linejoin="round"/></svg></button>`;
+const ico = (d, c = WHITE, n = 22) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const RELOAD = `<button class="ib" data-act="reload" aria-label="更新する">${ico('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7', DIM)}</button>`;
+const h2 = (t, s = '') => `<div class="h"><h2>${t}</h2>${s ? `<p>${s}</p>` : ''}</div>`, sec = (t, s, body, c = '') => `<section class="${c}">${h2(t, s)}${body}</section>`, wait = (t, why = '材料がまだ揃っていません') => `<section>${h2(t)}<p class="none">${why}</p></section>`;
+const rough = (n, k = 1) => `<svg class="rg" width="${26 * k}" height="${16 * k}" viewBox="0 0 26 16" role="img" aria-label="荒れ度 5段階中${n}">${[1, 2, 3, 4, 5].map(i => `<rect x="${(i - 1) * 5.4}" y="${16 - i * 3.2}" width="3.8" height="${i * 3.2}" fill="${i <= n ? WHITE : '#39352C'}"/>`).join('')}</svg>`;
+const hitOf = v => { const no = v.call?.pick ?? v.judge?.main.pick.no, e = v.result?.rows.find(x => x.no === no), yen = v.result?.pay?.[no]; return yen ? { no, place: e?.place ?? '―', yen } : null; };
+const mainOf = v => v.call ? { waku: v.call.waku, no: v.call.pick } : v.judge ? { waku: v.judge.main.waku, no: v.judge.main.pick.no } : null;
+const nameOf = (v, no) => Object.values(db[v.id]?.entries || {}).find(e => e.no === no)?.name || '';
+const marks = (v, o) => scope(v.map?.length ? v.map : [], { mark: v.level === 'skip' ? null : mainOf(v)?.waku, risk: (v.risk || []).map(h => h.waku), ...o });
+const EMPTY = t => `<text x="180" y="176" text-anchor="middle" font-family="Zen Kaku Gothic New" font-size="17" font-weight="900" fill="${WHITE}">${t[0]}</text><text x="180" y="202" text-anchor="middle" font-family="Zen Kaku Gothic New" font-size="13" font-weight="500" fill="${DIM}">${t[1]}</text>`;
 
-function head(tab) {
-  return `<div class="hd"><button class="rb" data-act="days" aria-label="開催日を選ぶ">${ico('M4 7h16M4 12h16M4 17h16', 20, 1.8)}</button><div class="fs">FS</div><button class="rb" data-act="more" aria-label="その他"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button></div>
-  <div class="orn" aria-hidden="true"><i></i><b></b><i></i></div><div class="ttl"><h1>FRAME SCOPE</h1><span>地方</span></div><p class="sb">枠連と単勝の人気の乖離を読む</p>
-  <nav class="tabs"><a href="#/" class="${tab ? '' : 'on'}">レース分析</a><a href="#/pattern" class="${tab ? 'on' : ''}">パターン学習</a></nav>`;
+// ---- 一覧
+const isOff = v => v.level === 'off' || (v.runners > 0 && !v.target);
+function row(v, venue) {
+  const m = mainOf(v), r = m && v.map?.find(x => x.waku === m.waku)?.ratio, hit = v.result && m ? hitOf(v) : null;
+  const right = v.result && m ? hit ? `${num(hit.place, '着', 'gold')}<small class="gold">複${hit.yen}円</small>` : `<b class="out">3着外</b>${v.call ? '' : '<small>参考</small>'}` : r ? `${num(r.toFixed(2), '', v.level === 'see' ? 'gold' : 'dim')}<small>${LEVEL[v.level]}</small>` : '';
+  return `<article class="row ${v.level || ''}"><a href="${link(v.id)}">${v.map?.length ? marks(v, { size: 66, mini: true }) : `<svg class="scope" width="66" height="66" viewBox="0 0 360 360" aria-hidden="true"><circle cx="180" cy="180" r="122" fill="none" stroke="#39352C" stroke-width="8" stroke-dasharray="14 18"/></svg>`}<div><p class="t">${venue ? `<b class="v">${v.venue}</b>` : ''}<b class="n r">${v.no}R</b><span class="n tm">${v.post || '--:--'}</span>${v.shape ? rough(v.shape.stars) : ''}${v.level === 'see' ? '<em>注目</em>' : ''}</p>
+  <p class="w">${m ? `${cloth(m.no, m.waku, 's')}<span>${esc(nameOf(v, m.no))}</span>` : `<span class="dim">${v.state === 'wait' ? `${v.runners ? v.runners + '頭　' : ''}計測は15分前から` : '枠連のオッズなし'}</span>`}</p>${v.risk?.length ? `<p class="a">注意 ${v.risk.map(h => `${h.no}番`).join('・')}（${v.risk.map(h => h.rank).join('・')}番人気）</p>` : ''}</div><div class="x">${right}</div></a>${starBtn(v.id)}</article>`;
 }
-const hitOf = v => { const e = v.result?.rows.find(x => x.no === v.call?.pick), yen = v.result?.pay?.[v.call?.pick]; return yen ? { place: e?.place ?? '―', yen } : null; };
+function countdown(v) {
+  if (v.left == null || v.left <= 0) return `<p class="cd"><b class="n">${v.post || '--:--'}</b></p>`;
+  return `<p class="cd" data-post="${postMs(db[v.id])}">${cd(postMs(db[v.id]) - Date.now())}</p>`;
+}
+const cd = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${num(h, '時間')}${num(m, '分')}` : s >= 900 ? num(m, '分') : num(`${m}:${String(s % 60).padStart(2, '0')}`); };
 function home() {
-  const vs = Object.values(db).filter(r => r.date === date).map(r => raceView(r, Date.now(), model())).sort((a, b) => (a.post || '99') < (b.post || '99') ? -1 : a.post === b.post ? VENUES.indexOf(a.venue) - VENUES.indexOf(b.venue) : 1), my = vs.filter(v => mine.has(v.id)), ot = vs.filter(v => !mine.has(v.id) && (!only || v.level === 'see')), cnt = k => vs.filter(v => v.level === k).length;
-  const st = v => v.target || !v.runners ? v.state : 'off', label = v => v.result ? '結果あり' : st(v) === 'off' ? `対象外（${v.runners}頭）` : v.call ? '結論 固定済' : STATE[v.state], lv = v => LEVEL[v.level] ? `<span class="lv ${v.level}">${LEVEL[v.level]}</span>` : '', pick = v => v.call ? v.call.pick : v.judge?.main.pick.no;
-  return head(0) + `<div class="dr"><div><b>${date ? jday(date) : '開催待ち'}</b><small>南関・${MIN_FIELD}頭以上</small></div><div><small>${info.odds_ok ? '更新 ' + clock(Date.parse(info.odds_ok)) : ''}</small>${RELOAD}</div></div>
-  ${!vs.length ? `<p class="empty">${info.now ? '南関のレースがまだ入っていません。<br>開催日の朝8時から自動で入ります。' : '読み込み中…'}</p>` : `${vs.some(v => LEVEL[v.level]) ? `<div class="pick3"><span>${['see', 'normal', 'skip'].map(k => `<span class="lv ${k}">${LEVEL[k]}</span><b class="num">${cnt(k)}</b>`).join('')}</span><button data-act="only" class="${only ? 'on' : ''}" aria-pressed="${only}">注目だけ</button></div>` : ''}<div class="mh"><span style="color:var(--gold)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${STAR}"/></svg></span><h2>マイレース</h2><small>${my.length}レース</small></div>
-  ${my.length ? my.map(v => `<div class="mr ${st(v) === 'done' ? 'done' : ''}"><a href="${link(v.id)}"><div class="tm"><b>${v.post || '--:--'}</b><small>${left(v)}</small></div><div class="bd"><b>${v.venue} ${v.no}R<small>${v.runners ? v.runners + '頭' : ''}</small></b><div class="chs">${lv(v)}<span class="ch ${st(v)}">${label(v)}</span>${v.judge ? `<span class="ch ty">${v.judge.main.type}</span><span class="ch ty">${v.judge.main.waku}枠 乖離${sgn(v.judge.main.gap)}</span>` : ''}${v.risk?.length ? `<span class="ch wn2">${v.risk.map(h => h.no + '番').join('・')}注意</span>` : ''}</div>${v.call && v.result ? `<p class="rs ${hitOf(v) ? 'hit' : ''}">${hitOf(v) ? `${v.call.pick}番が${hitOf(v).place}着・複勝${hitOf(v).yen}円` : `${v.call.pick}番は3着外`}</p>` : ''}</div></a>${starBtn(v.id)}</div>`).join('') : '<div class="dash">下の一覧で☆を付けたレースが<br>ここに発走順で並びます</div>'}
-  <button class="ot" data-act="others" aria-expanded="${open}"><span><b>その他のレース</b><small>${ot.length}レース</small></span><span>${open ? 'たたむ' : '開く'}</span></button>
-  ${open && only && !ot.length ? '<p class="note">いま「注目」のレースはありません。盤面は発走15分前から順に決まります。</p>' : ''}${open ? ot.map(v => `<div class="or"><a href="${link(v.id)}"><span class="num">${v.post || '--:--'}</span><span class="vn">${v.venue} ${v.no}R</span>${lv(v)}<small class="${st(v)}">${label(v)}</small></a>${starBtn(v.id, 20)}</div>`).join('') : ''}`}
-  <details class="rl"><summary>判定ルールと仕様</summary><p><b>判定盤面</b>発走15〜3分前のうち、発走5分前に最も近いオッズ。取れる前は最新のオッズで「現在盤面の読み」と出します。</p><p><b>候補枠</b>枠連合計の2位と3位。乖離（単勝合計の順位−枠連の順位）が大きいほうを先に出します。</p><p><b>型</b>候補枠の人気上位2頭で分けます。片極端型（片方の単勝${EXTREME}倍以上）／並び型（人気差1以内）／中間型（人気差2）／離れ型（人気差3以上）。1頭だけの枠は1頭枠。</p><p><b>注目・見送り</b>乖離が+1以上で、枠連の支持が単勝からの見込みより明らかに多ければ注目。乖離が0以下か、取消馬のいる枠なら見送り。当たりやすさの印ではありません。</p><p><b>人気馬に注意</b>1〜3番人気なのに、その枠の枠連が単勝からの見込みより明らかに売れていない馬。過去の検証で、同じ単勝の馬より来ていませんでした。</p><p><b>結論の固定</b>発走3分前に結論を保存し、あとから変えません。結果が出たら自動で採点して「パターン学習」に出します。</p><p><b>馬番比較</b>複勝ズレは複勝シェア−単勝シェア。異常レシオは複勝シェア÷単勝シェアを、同じ単勝の馬の平均で割った数（1.0がふつう）。馬連・ワイドは、その馬が入る組の売れ方を同じように見たもの。</p><p><b>荒れの星</b>4番人気以下が2頭以上、3着までに来る見込みを5段階にしたもの。</p><p><b>断層</b>すぐ上の馬の単勝の1.5倍以上に緑の線、2倍以上に黄色の太い線。</p><p><b>対象</b>南関（浦和・船橋・大井・川崎）の${MIN_FIELD}頭以上。</p></details>`;
+  const vs = Object.values(db).filter(r => r.date === date).map(r => raceView(r, Date.now(), model())).sort((a, b) => (a.post || '99') < (b.post || '99') ? -1 : a.post === b.post ? VENUES.indexOf(a.venue) - VENUES.indexOf(b.venue) : 1), many = new Set(vs.map(v => v.venue)).size > 1;
+  const next = vs.find(v => v.left > 0 && !v.result), [d, w] = date ? jday(date) : ['―', ''], see = vs.filter(v => v.level === 'see'), my = vs.filter(v => mine.has(v.id)), off = vs.filter(isOff), list = tab === 'see' ? see : tab === 'my' ? my : vs.filter(v => !isOff(v)), m = next && mainOf(next), T = [['all', 'すべて', vs.length - off.length], ['see', '注目', see.length], ['my', 'マイレース', my.length]];
+  const top = `<header class="bar"><p class="logo">FRAME<i></i>SCOPE</p><button class="day" data-act="days" aria-label="開催日を選ぶ"><span><b class="n">${d}</b>${w}${ico('M7 10l5 5 5-5', DIM, 18)}</span></button></header>`;
+  if (!vs.length) return top + `<div class="hero">${scope([], { size: 340, center: EMPTY(info.now ? ['南関の開催待ち', '開催日の朝8時に始まります'] : ['読み込み中', '']) })}</div>`;
+  return top + (next ? `<a class="next" href="${link(next.id)}"><div><h1>${next.venue}<b class="n">${next.no}R</b></h1><p class="sm">発走まで</p>${countdown(next)}${m ? `<p class="w">${cloth(m.no, m.waku, 's')}<span>${esc(nameOf(next, m.no))}</span></p><p class="sm ${next.level === 'see' ? 'gold' : ''}">${LEVEL[next.level] || ''}${next.call ? '・結論は固定済み' : '・計測中'}</p>` : `<p class="sm">${next.post} 発走<br>計測は15分前から</p>`}</div>${marks(next, { size: 214, center: next.map?.length && m ? `<text x="180" y="206" text-anchor="middle" font-family="Barlow Condensed" font-size="78" font-weight="800" fill="${next.level === 'see' ? GOLD : WHITE}">${(next.map.find(x => x.waku === m.waku)?.ratio || 0).toFixed(2)}</text>` : '' })}</a>` : `<div class="end"><h1>${date === (info.now || '').slice(0, 10) ? '本日の南関は終了' : `${d}の南関`}</h1><p class="sm">${[...new Set(vs.map(v => v.venue))].join('・')}　全${vs.length}レース</p></div>`)
+    + `<div class="tabs" role="tablist">${T.map(([k, l, n]) => `<button role="tab" data-tab="${k}" aria-selected="${tab === k}"><span>${l}<b class="n">${n}</b></span></button>`).join('')}${RELOAD}</div>
+  <div class="list">${list.length ? list.map(v => row(v, many)).join('') : `<p class="none">${tab === 'see' ? 'いま「注目」のレースはありません。発走15分前から順に決まります。' : '星を押したレースが、ここに発走順で並びます。'}</p>`}</div>${tab === 'all' && off.length ? `<p class="offs"><span>対象外（${MIN_FIELD}頭未満）</span>${off.map(v => `<a href="${link(v.id)}">${many ? v.venue : ''}<b class="n">${v.no}R</b></a>`).join('')}</p>` : ''}`;
 }
 
-const sec = (h, small, body) => `<section><div class="h"><h2>${h}</h2>${small ? `<small>${small}</small>` : ''}</div>${body}</section>`, wait = (h, why = '材料がまだ揃っていません') => `<section class="wt"><h2>${h}</h2><span>${why}</span></section>`;
-function shapeCard(v) {
-  const s = v.shape;
-  return `<section class="bx" style="margin-top:18px"><div class="sh"><span><small>レースの荒れ</small><b>${s.label}</b></span><span class="ss" role="img" aria-label="荒れ度 5段階中${s.stars}">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= s.stars ? 'on' : ''}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="${STAR}"/></svg></span>`).join('')}</span></div>
-  <div class="sbar">${s.share.slice(0, 3).map(x => `<i style="width:${pct(x, 1)}"></i>`).join('')}</div><p class="note" style="margin:0 0 8px">4番人気以下が2頭以上、3着までに来る見込み <b class="num" style="color:var(--ink)">${pct(s.upset)}</b></p><div class="s4">${['1番人気', '2番人気', '3番人気', '4番人気以下'].map((l, i) => `<span>${l}<b class="num">${pct(s.share[i], 1)}</b></span>`).join('')}</div></section>`;
-}
-function oddsCard(v) {
-  const cd = v.judge?.main.waku;
-  return sec('オッズ（単勝・複勝）', v.final ? '確定オッズ' : v.lastAt ? clock(v.lastAt) + ' のオッズ' : '', `<div class="tb"><div class="or1 hh"><span>人気</span><span>馬番</span><span class="nm">馬名</span><span class="r">単勝</span><span class="r">複勝</span></div>${v.odds.horses.map((h, i) => {
-    const l = v.odds.lines.find(x => x.after === i + 1);
-    return `<div class="or1 ${h.waku === cd ? 'cd' : ''}"><span class="num pp">${h.rank}</span><span>${f(h)}</span><span class="nm">${esc(h.name)}</span><span class="num r wn ${h.win < 10 ? 'hot' : ''}">${od(h.win)}</span><span class="num r pl ${h.pmax && h.pmax < 10 ? 'hot' : ''}">${h.pmin ? `${od(h.pmin)}-${od(h.pmax)}` : '―'}</span></div>${l ? `<div class="gp ${l.level === 'red' ? 'big' : ''}"><span class="num">断層 ×${l.ratio.toFixed(1)}</span><i></i></div>` : ''}`; }).join('')}</div>`);
-}
-function wakuCard(v) {
-  const j = v.judge; if (!j) return wait('枠連順位（上位3組）', !v.target ? `${MIN_FIELD}頭未満は対象外` : v.board ? '枠連のオッズが取得途中です' : '枠連のオッズがありません');
-  const p = j.pairs.slice(0, 3), fr = [...new Set(p.flatMap(x => [x.a, x.b]))].sort();
-  return sec('枠連順位（上位3組）', `登場する枠 <b class="num" style="color:var(--ink)">${fr.join('・')}</b>`, `<div class="w3">${p.map(x => `<div class="${x.a === j.main.waku || x.b === j.main.waku ? 'cd' : ''}"><small>${x.rank}位</small><p>${fw(x.a)}−${fw(x.b)}</p><b class="num">${od(x.odds)}<small>倍</small></b></div>`).join('')}</div>`);
-}
-const PV = { buy: '買える水準', plus: '目安より来ている', minus: '目安より来ていない', none: '確かでない', short: '頭数が足りない' };
-function record(type) {
-  const t = report?.next?.types?.find(x => x.label === type), live = (score?.rows || []).filter(x => x.type === type);
-  return `<div class="rec"><small>${type}の過去成績（優勢の馬・複勝）</small>${t?.all.n ? `<div class="v"><span>3着内率<b class="num">${t.all.hit}%</b></span><span>複勝回収率<b class="num">${t.all.back}%</b></span><span>${t.all.n}レース</span></div><p>${t.verdict === 'buy' ? '前半・後半とも回収が100%を超えています。' : `同じ単勝オッズの目安は${t.all.base}%。${t.verdict === 'plus' ? '目安より来ていますが、回収は100%を超えていません。' : t.verdict === 'minus' ? '目安より来ていません。' : '目安との差は確かではありません。'}`}過去分は確定オッズでの判定です。</p>` : '<p>まだ集計できていません。</p>'}${live.length ? `<p>発走前に固定した分：${live.length}レース中 ${live.filter(x => x.hit).length}回が3着内</p>` : ''}</div>`;
-}
-const pt = v => (v >= 0 ? '+' : '−') + Math.abs(100 * v).toFixed(1) + 'pt', times = v => '×' + v.toFixed(2), bai = v => v.toFixed(2) + '倍';
-// 結論の根拠。◎＝はっきり、○＝あり、―＝ふつう・材料なし
-function reasons(v) {
-  const j = v.judge, m = j.main, a = m.pick, b = m.two.find(h => h !== a), hot = model().placeHot, L = v.lead, out = [];
-  out.push([m.gap >= 2 ? '◎' : m.gap > 0 ? '○' : '―', '順位の差', `枠連${m.rank}位、単勝合計${m.winRank}位（乖離${sgn(m.gap)}）`]);
-  if (m.ratio) out.push([m.z >= 2 ? '◎' : m.z >= 1 ? '○' : '―', '枠連の支持', `${pct(m.support, 1)}。単勝からの見込み${pct(m.expect, 1)}の${bai(m.ratio)}`]);
-  const p = a.pull == null ? null : Math.exp(a.pull), q = b?.pull == null ? null : Math.exp(b.pull);
-  out.push([p == null ? '―' : p >= 1.1 && (!q || p > q) ? '○' : '―', b ? '同じ枠の比べ' : '1頭枠の馬', p == null ? '馬連・ワイドのオッズ待ち' : b && q ? `馬連・ワイドの売れ方は${a.no}番${bai(p)}、${b.no}番${bai(q)}。${p > q * 1.03 ? `${a.no}番のほうが買われています` : q > p * 1.03 ? `${b.no}番のほうが買われています` : '差はありません'}` : `馬連・ワイドで、同じ単勝の馬の${bai(p)}売れています`]);
-  if (a.ratio != null) out.push([hot && a.ratio >= hot ? '○' : '―', '複勝の売れ方', `${a.no}番は同じ単勝の馬の${bai(a.ratio)}${hot ? `（基準${bai(hot)}）` : '（基準は検証中）'}`]);
-  if (v.spot) out.push(['―', '断層の位置', v.spot.text]);
-  if (L?.x != null) out.push([L.sign === 'up' ? '○' : '―', '直前の動き', `枠連${pt(L.waku)}、単勝の見込み${pt(L.win)}。${L.sign === 'up' ? '枠連が先に売れています' : L.sign === 'down' ? '単勝のほうが売れています' : '同じ動きです'}`]);
-  return `<dl class="rn">${out.map(([k, l, t]) => `<div class="${k === '―' ? '' : 'g'}"><i>${k}</i><dt>${l}</dt><dd>${t}</dd></div>`).join('')}</dl>`;
-}
-// 枠連で売れていない枠の1〜3番人気。過去の検証で、前半・後半とも同じ単勝の馬より来ていない
-function riskCard(v) {
-  if (!v.risk?.length) return ''; const a = report?.a?.weak, b = report?.b?.weak, ok = a?.n && b?.n && verdict(report.a, report.b, 'weak') === 'minus';
-  return `<section class="bx rk"><div class="vt0"><small>人気馬に注意</small></div>${v.risk.map(h => `<div class="pk">${f(h, 'm')}<div><b>${esc(h.name)}</b><small>${h.rank}番人気　単勝${od(h.win)}倍</small></div></div><p class="note">${h.waku}枠の枠連の支持は、単勝からの見込みの${bai(h.fr)}しかありません。</p>`).join('')}${ok ? `<p class="note">過去の同じ形は、3着内率が${a.hit}%（同じ単勝の目安${a.base}%、${a.n}頭）と${b.hit}%（目安${b.base}%、${b.n}頭）でした。前半・後半とも目安より来ていません。</p>` : ''}</section>`;
-}
-// 馬連・ワイドで、同じ単勝の馬より多く買われている馬
-function buyCard(v) {
-  if (!v.buys?.length) return ''; const t = report?.next?.tests?.buy;
-  return `<section class="bx"><div class="vt0"><small>馬連・ワイドで買われている馬</small></div>${v.buys.slice(0, 3).map(h => `<div class="pk">${f(h, 'm')}<div><b>${esc(h.name)}</b><small>${h.rank}番人気　単勝${od(h.win)}倍　同じ単勝の馬の<b class="num in">${bai(Math.exp(h.pull))}</b></small></div></div>`).join('')}${t?.a?.n && t.b?.n ? `<p class="note">過去の同じ形は、3着内率が${t.a.hit}%（同じ単勝の目安${t.a.base}%、${t.a.n}頭）と${t.b.hit}%（目安${t.b.base}%、${t.b.n}頭）、複勝回収率は${t.all.back}%でした。${t.verdict === 'plus' ? '前半・後半とも目安より来ていますが、買い続けて増える水準ではありません。' : t.verdict === 'buy' ? '前半・後半とも回収が100%を超えています。' : '目安との差は確かではありません。'}</p>` : ''}</section>`;
+// ---- レース
+function heroCard(v) {
+  const j = v.judge, m = j?.main, T = (y, s, w, c, t, f = 'Zen Kaku Gothic New') => `<text x="180" y="${y}" text-anchor="middle" font-family="${f}" font-size="${s}" font-weight="${w}" fill="${c}">${t}</text>`;
+  const center = !m ? EMPTY(!v.target ? ['対象外', `${MIN_FIELD}頭未満`] : v.board ? ['取得途中', '枠連のオッズ'] : ['枠連なし', 'オッズが出ていません']) : T(140, 17, 900, v.level === 'see' ? GOLD : WHITE, LEVEL[v.level]) + T(207, 82, 800, v.level === 'see' ? GOLD : WHITE, m.ratio == null ? '―' : m.ratio.toFixed(2), 'Barlow Condensed') + T(233, 13, 500, DIM, `${m.waku}枠の支持 ÷ 見込み`);
+  return `<div class="hero">${marks(v, { size: 358, center })}</div>${m ? '<p class="key"><span><i class="o"></i>白い輪が単勝の見込み</span><span><i class="b"></i>外は枠連の売れすぎ</span></p>' : ''}`;
 }
 function verdictCard(v) {
-  const j = v.judge; if (!j) return v.call ? `<section class="vd"><small>結論</small><p class="s2">発走前に固定した結論は${v.call.waku}枠・${v.call.pick}番です。</p></section>` : '';
-  const m = j.main, s = j.sub, c = v.call, same = !c || (c.waku === m.waku && c.pick === m.pick.no), hit = c && v.result ? hitOf(v) : null;
-  return `<section class="vd"><div class="vt0"><small>結論</small>${LEVEL[v.level] ? `<span class="lv ${v.level}">${LEVEL[v.level]}</span>` : ''}</div><div class="vm">${fw(m.waku, 'x')}<div><b>候補枠 ${m.waku}枠</b><span class="num gpv ${m.gap > 0 ? 'up' : ''}">乖離 ${sgn(m.gap)}</span><p>枠連 ${m.rank}位 ／ 単勝合計 ${m.winRank}位</p></div></div>
-  <div class="chs">${m.gap > 0 ? '<span class="ch done">乖離形</span>' : ''}<span class="ch ty">${m.type}</span><span class="ch">${m.best ? `上位10組に${m.times}回・最良${m.best}位` : '上位10組になし'}</span></div>
-  <div class="pk"><span class="lb">優勢</span>${f(m.pick, 'm')}<div><b>${esc(m.pick.name)}</b><small>${m.pick.rank}番人気　単勝${od(m.pick.win)}倍・複勝${od(m.pick.pmin)}-${od(m.pick.pmax)}倍</small></div></div>
-  ${m.sub ? '<p class="s2">この枠に取消の馬がいます。枠連の票が同じ枠の馬に残るので、判定は見送りです。</p>' : ''}${reasons(v)}
-  <p class="fx">${c ? `${clock(v.fixedAt)}に固定${same ? '。このあと変わりません' : `した結論は${c.waku}枠・${c.pick}番です。採点はこちらで行います`}${v.result ? `<b class="${hit ? 'hit' : ''}">${hit ? `${c.pick}番が${hit.place}着、複勝${hit.yen}円` : `${c.pick}番は3着外`}</b>` : ''}` : v.result ? '発走前に固定した結論はありません。上は残っているオッズでの計算です。' : '発走3分前に固定します。それまでは変わることがあります。'}</p>
-  ${s ? `<p class="s2">もう1つの候補枠　${s.waku}枠（枠連${s.rank}位・乖離${sgn(s.gap)}・${s.type}）</p>` : ''}${record(m.type)}</section>`;
+  const j = v.judge, c = v.call; if (!j) return c ? `<section><p class="lock">発走前に固定した結論は${c.waku}枠・${c.pick}番です。</p></section>` : '';
+  const m = j.main, p = m.pick, same = !c || (c.waku === m.waku && c.pick === p.no), hit = v.result ? hitOf(v) : null;
+  return `<section class="vd"><p class="sm">${v.level === 'skip' ? `見送り（${m.sub ? '取消あり' : '枠連と単勝の順位に差なし'}）` : `候補${m.waku}枠の優勢馬`}</p><div class="pick ${v.level === 'skip' ? 'sk' : ''}">${cloth(p.no, p.waku, 'l')}<div><h2>${esc(p.name)}</h2><p>${p.rank}番人気　${m.type}</p></div><p class="odds">${num(od(p.win), '倍')}<small>複勝 <b class="n">${od(p.pmin)}-${od(p.pmax)}</b></small></p></div>
+  <p class="lock">${c ? `${ico('M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z', DIM, 16)}<span>${clock(v.fixedAt)}に固定${same ? '' : `した結論は${c.waku}枠・${c.pick}番`}</span>` : `<span>${v.result || v.final ? '確定オッズでの計算' : '結論は発走3分前に固定'}</span>`}${v.result ? hit ? `<b class="gold">${hit.place}着　複勝${hit.yen}円</b>` : `<b>3着外</b>` : ''}</p>${m.sub ? '<p class="note">この枠に取消の馬がいます。その票は同じ枠の馬に残るので、判定は見送りです。</p>' : ''}</section>`;
 }
-const val = { 単勝人気: h => h.rank + '番', 複勝ズレ: h => h.placeGap == null ? '―' : (h.placeGap < 0 ? '−' : '+') + Math.abs(h.placeGap).toFixed(1), 複勝シェア: h => h.placeShare == null ? '―' : pct(h.placeShare, 1), 異常レシオ: h => h.ratio == null ? '―' : times(h.ratio), '馬連・ワイド': h => h.pull == null ? '―' : times(Math.exp(h.pull)), 単勝の流れ: h => h.flow == null ? '―' : h.flow < -.03 ? '↓ 買われる' : h.flow > .03 ? '↑ 売られる' : '横ばい' };
+function riskCard(v) {
+  if (!v.risk?.length) return ''; const a = report?.a?.weak, b = report?.b?.weak, ok = a?.n && b?.n && verdict(report.a, report.b, 'weak') === 'minus';
+  return `<section class="warn"><p class="wl">人気馬に注意</p>${v.risk.map(h => `<div class="pick">${cloth(h.no, h.waku, 'l')}<div><h2>${esc(h.name)}</h2><p>${h.rank}番人気　単勝${od(h.win)}倍</p></div><p class="odds">${num(h.fr.toFixed(2), '倍')}<small>枠の支持÷見込み</small></p></div>`).join('')}${ok ? `<p class="note">同じ形の人気馬は過去${a.n + b.n}頭で3着内${((a.hit * a.n + b.hit * b.n) / (a.n + b.n)).toFixed(0)}%。同じ単勝の馬の${((a.base * a.n + b.base * b.n) / (a.n + b.n)).toFixed(0)}%より来ていません。</p>` : ''}</section>`;
+}
+// 根拠：大きな数字と短い説明。はっきりしたものだけ金
+function reasonCard(v) {
+  const j = v.judge; if (!j) return ''; const m = j.main, a = m.pick, b = m.two.find(h => h !== a), hot = model().placeHot, L = v.lead, q = [], p = a.pull == null ? null : Math.exp(a.pull), o = b?.pull == null ? null : Math.exp(b.pull);
+  q.push([m.z >= 1, m.ratio == null ? '―' : m.ratio.toFixed(2), '倍', '枠連の支持', m.support == null ? '' : `${pct(m.support, 1)}（見込み${pct(m.expect, 1)}）`]);
+  q.push([m.gap > 0, sgn(m.gap), '', '順位の乖離', `枠連${m.rank}位・単勝${m.winRank}位`]);
+  q.push([p >= 1.1 && (!o || p > o), p == null ? '―' : p.toFixed(2), p == null ? '' : '倍', `${a.no}番の馬連の売れ方`, p == null ? 'オッズ待ち' : o ? `同じ枠の${b.no}番は${bai(o)}` : '同じ単勝の馬と比べて']);
+  q.push([!!hot && a.ratio >= hot, a.ratio == null ? '―' : a.ratio.toFixed(2), a.ratio == null ? '' : '倍', `${a.no}番の複勝の売れ方`, '同じ単勝の馬と比べて']);
+  if (v.spot) q.push([false, `${v.spot.group}`, '段目', '断層の位置', v.spot.text.replace(/（.*）/, '').replace(/、.*/, '')]);
+  q.push([L?.sign === 'up', L?.x == null ? '―' : pt(L.waku), L?.x == null ? '' : 'pt', '直前の枠連の動き', L?.x == null ? '記録が2回たまると出ます' : `単勝の見込みは${pt(L.win)}pt`]);
+  const s = j.sub; return sec('根拠', '', `<div class="fig">${q.map(([k, n, u, l, t]) => `<div class="${k ? 'on' : ''}">${num(n, u)}<p>${l}</p><small>${t}</small></div>`).join('')}</div>${s ? `<p class="note">もう1つの候補は${s.waku}枠（枠連${s.rank}位・乖離${sgn(s.gap)}・${s.type}）</p>` : ''}`);
+}
+// 3着内率の点と幅。縦の線が同じ単勝の馬の目安
+const dots = (rows, max = 70) => `<div class="dt">${rows.map(([l, x, c = GOLD]) => { const at = v => Math.max(0, Math.min(100, 100 * v / max)), lo = x.lo ?? x.base + x.diffCi[0], hi = x.hi ?? x.base + x.diffCi[1]; return `<div><p>${l}<small>${x.n}${x.u || 'レース'}</small></p><div class="ax"><i class="ci" style="left:${at(lo).toFixed(1)}%;width:${(at(hi) - at(lo)).toFixed(1)}%"></i>${x.base == null ? '' : `<i class="bs" style="left:${at(x.base).toFixed(1)}%"></i>`}<i class="p" style="left:${at(x.hit).toFixed(1)}%;background:${c}"></i></div>${num(x.hit.toFixed(0), '%')}<b class="n bk">${x.back.toFixed(0)}<small>%</small></b></div>`; }).join('')}</div>`;
+const tone = x => x.verdict === 'plus' || x.verdict === 'buy' ? GOLD : x.verdict === 'minus' ? WARN : WHITE;
+const KEYS = '<p class="ax-k"><span><i class="p"></i>3着内率</span><span><i class="bs"></i>同じ単勝の馬の目安</span><span>右端は複勝の回収</span></p>';
+function recordCard(v) {
+  const p = report?.next, j = v.judge; if (!j) return ''; const a = p?.levels?.find(x => x.label === LEVEL[v.level]), t = p?.types?.find(x => x.label === j.main.type), q = [[`${LEVEL[v.level]}`, a], [j.main.type, t]].filter(x => x[1]?.all.n);
+  if (!q.length) return wait('この形の過去成績', 'まだ集計できていません');
+  const say = a?.verdict === 'plus' ? '「注目」の優勢馬は、同じ単勝の馬より来ています。ただし複勝を買い続けて増える水準ではありません。' : a?.verdict === 'buy' ? '前半・後半とも、複勝の回収が100%を超えています。' : '同じ単勝の馬との差は、確かめられていません。';
+  return sec('この形の過去成績', '優勢の馬', `${KEYS}${dots(q.map(([l, x]) => [l, x.all, tone(x)]))}<p class="note">${say}過去分は確定オッズでの計算です。</p>`);
+}
+// 断層：人気順に並べ、右の端が段々に落ちていく。1.5倍以上の差で崖になる
+function cliffCard(v) {
+  const hs = v.odds.horses, lw = h => Math.log(1 / h.win), lo = lw(hs.at(-1)), hi = lw(hs[0]), W = h => 30 + 70 * (lw(h) - lo) / (hi - lo || 1), cd = v.judge?.main.waku, buy = new Map((v.buys || []).map(h => [h.no, h])), bad = new Set((v.risk || []).map(h => h.no));
+  return sec('断層', v.final ? '確定オッズ' : v.lastAt ? clock(v.lastAt) + ' のオッズ' : '', `<div class="cl"><div class="ch cg"><span>人気</span><span></span><span></span><span>単勝</span><span>複勝</span></div>${hs.map((h, i) => {
+    const l = v.odds.lines.find(x => x.after === i + 1), w = W(h), n = hs[i + 1] && W(hs[i + 1]);
+    return `<div class="cr ${h.waku === cd ? 'on' : ''}"><i class="g" style="width:${w.toFixed(1)}%"></i><div class="cg"><span class="n k">${h.rank}</span>${cloth(h.no, h.waku)}<span class="nm">${esc(h.name)}${bad.has(h.no) ? '<em class="bad">注意</em>' : buy.has(h.no) ? '<em>馬連で人気</em>' : ''}</span><b class="n">${od(h.win)}</b><span class="n pl">${h.pmin ? `${od(h.pmin)}-${od(h.pmax)}` : '―'}</span></div></div>${l ? `<div class="cf ${l.level}" style="height:${Math.round(24 + 26 * Math.min(1.2, Math.log(l.ratio)))}px"><i style="left:${n.toFixed(1)}%;width:${(w - n).toFixed(1)}%"></i><b class="n">${l.ratio.toFixed(1)}<small>倍の断層</small></b></div>` : ''}`; }).join('')}</div>`);
+}
+function shapeCard(v) {
+  const s = v.shape, C = [WHITE, '#A9A294', '#6E685C', '#2B2822'];
+  return sec('荒れ具合', '', `<div class="ro"><div>${num(pct(s.upset).replace('%', ''), '%')}<p>4番人気以下が2頭以上、3着までに来る見込み</p></div><div class="rs2">${rough(s.stars, 2.6)}<b>${s.label}</b></div></div><div class="sb">${s.share.map((x, i) => `<i style="width:${pct(x, 1)};background:${C[i]}"></i>`).join('')}</div><div class="s4">${['1番人気', '2番人気', '3番人気', '4番以下'].map((l, i) => `<p>${l}<b class="n">${pct(s.share[i])}</b></p>`).join('')}</div>`);
+}
+function pairCard(v) {
+  const j = v.judge; if (!j) return ''; const p = j.pairs.slice(0, 5);
+  return sec('枠連の人気', `上位10組に${j.main.waku}枠が${j.main.times}回`, `<div class="pr">${p.map(x => `<div class="${x.a === j.main.waku || x.b === j.main.waku ? 'on' : ''}"><span class="n k">${x.rank}</span><p>${cloth(x.a, x.a, 's')}${cloth(x.b, x.b, 's')}</p>${num(od(x.odds), '倍')}</div>`).join('')}</div>`);
+}
+function buyCard(v) {
+  if (!v.buys?.length) return ''; const t = report?.next?.tests?.buy;
+  return sec('馬連で買われている馬', '同じ単勝の馬との比', `${v.buys.slice(0, 3).map(h => `<div class="pick md">${cloth(h.no, h.waku)}<div><h3>${esc(h.name)}</h3><p>${h.rank}番人気　単勝${od(h.win)}倍</p></div>${num(Math.exp(h.pull).toFixed(2), '倍', t?.verdict === 'plus' ? 'gold' : '')}</div>`).join('')}${t?.all?.n ? `<p class="note">過去${t.all.n}頭で3着内${t.all.hit.toFixed(0)}%。同じ単勝の馬の${t.all.base.toFixed(0)}%より${t.verdict === 'plus' ? '来ていますが' : '確かに来るとは言えず'}、複勝の回収は${t.all.back.toFixed(0)}%です。</p>` : ''}`);
+}
+const VAL = { 単勝人気: h => h.rank + '番', 複勝ズレ: h => h.placeGap == null ? '―' : (h.placeGap < 0 ? '−' : '+') + Math.abs(h.placeGap).toFixed(1), 複勝シェア: h => h.placeShare == null ? '―' : pct(h.placeShare, 1), 異常レシオ: h => h.ratio == null ? '―' : h.ratio.toFixed(2), '馬連・ワイド': h => h.pull == null ? '―' : Math.exp(h.pull).toFixed(2), 単勝の流れ: h => h.flow == null ? '―' : h.flow < -.03 ? '買われる' : h.flow > .03 ? '売られる' : '横ばい' };
 function compareCard(v) {
-  const j = v.judge; if (!j) return '';
-  const m = j.main, h = m.two[0];
-  if (m.two.length === 2) {
-    const [a, b] = m.two, c = m.cmp || compare(a, b), best = c.best, hc = x => `<div class="hc ${x === best ? 'on' : ''}">${f(x, 'm')}<b>${esc(x.name)}</b><small>${x === best ? '優勢' : '劣勢'}</small></div>`, top = Math.max(c.left, c.right);
-    return sec('枠の馬番比較', `${m.waku}枠・${m.horses.length}頭${m.horses.length > 2 ? '（人気上位2頭）' : ''}`, `<div class="bx"><div class="two">${hc(a)}${hc(b)}</div><div class="cms">${c.rows.map(r => `<div class="cm num"><span class="${r.win > 0 ? 'g' : ''}">${val[r.label](a)}</span><small>${r.label}</small><span class="${r.win < 0 ? 'g' : ''}">${val[r.label](b)}</span></div>`).join('')}</div><div class="sum">${best.no}番が優勢<span class="num">${c.left === c.right ? '同数のため人気上位' : `${c.known}項目中${top}項目で上回る`}</span></div></div>`);
-  }
-  const ok = h.placeGap != null && h.placeGap >= PLACE_GAP;
-  return sec('枠の馬番比較', `${m.waku}枠・1頭`, `<div class="bx"><div class="sr" style="display:flex;align-items:center;gap:10px">${f(h, 'm')}<b>${esc(h.name)}</b></div><div class="cms"><div class="sg ${ok ? 'g' : ''}"><span>複勝ズレ（基準 +${PLACE_GAP.toFixed(1)}）</span><b class="num">${val.複勝ズレ(h)}</b><b>${h.placeGap == null ? '' : ok ? '○' : '×'}</b></div><div class="sg"><span>異常レシオ（${model().placeHot ? `基準 ${times(model().placeHot)}` : '基準は検証中'}）</span><b class="num">${val.異常レシオ(h)}</b><b></b></div><div class="sg"><span>馬連・ワイドの売れ方</span><b class="num">${val['馬連・ワイド'](h)}</b><b></b></div><div class="sg"><span>単勝の流れ</span><b class="num">${val.単勝の流れ(h)}</b><b></b></div></div><div class="sum ${ok ? '' : 'no'}">くる判定：${h.placeGap == null ? '複勝オッズ待ち' : ok ? '複勝ズレは基準を超えています' : '基準に届かず'}</div></div>`);
+  const j = v.judge; if (!j) return ''; const m = j.main, h = m.two[0];
+  if (m.two.length < 2) return sec('馬番の比較', `${m.waku}枠は1頭だけ`, `<div class="fig">${['複勝ズレ', '複勝シェア', '異常レシオ', '馬連・ワイド'].map(k => `<div class="${k === '複勝ズレ' && h.placeGap >= PLACE_GAP ? 'on' : ''}">${num(VAL[k](h))}<p>${k}</p>${k === '複勝ズレ' ? `<small>基準 +${PLACE_GAP.toFixed(1)}</small>` : ''}</div>`).join('')}</div>`);
+  const [a, b] = m.two, c = m.cmp || compare(a, b), best = c.best, side = x => `<div class="${x === best ? 'on' : ''}">${cloth(x.no, x.waku, 'l')}<b>${esc(x.name)}</b></div>`;
+  return sec('馬番の比較', `${best.no}番が${c.left === c.right ? '人気上位' : `${c.known}項目中${Math.max(c.left, c.right)}項目で上`}`, `<div class="vs"><div class="vh">${side(a)}<span class="n">VS</span>${side(b)}</div>${c.rows.map(r => `<div class="vr"><b class="n ${r.win > 0 ? 'on' : ''}">${VAL[r.label](a)}</b><span>${r.label}</span><b class="n ${r.win < 0 ? 'on' : ''}">${VAL[r.label](b)}</b></div>`).join('')}</div>${m.horses.length > 2 ? `<p class="note">${m.waku}枠は${m.horses.length}頭。人気の上位2頭を比べています。</p>` : ''}`);
 }
 const past = v => form[v.id]?.runs, noForm = v => form[v.id] === undefined ? '読み込み中' : form[v.id] && form[v.id].months < 3 ? '近走を取り込み中です' : '近走の材料が足りません';
 function flowCard(v, r) {
-  const x = past(v) ? fourth(r, past(v)) : null, real = v.corner ? `<p class="note">実際の最後のコーナー　${esc(v.corner)}</p>` : '';
-  if (!x) return wait('展開予測（4コーナー）', noForm(v)) + real;
-  const lo = x.horses[0].at, hi = Math.max(lo + .1, x.horses.at(-1).at), lanes = [], cd = v.judge?.main.waku, by = new Map(Object.values(r.entries).map(h => [h.no, h])), chk = report?.next?.corner?.b;
-  const at = x.horses.map(h => { const X = 9 + 82 * (h.at - lo) / (hi - lo); let l = lanes.findIndex(e => X - e >= 15); if (l < 0) l = lanes.length; lanes[l] = X; return { h: by.get(h.no), known: h.known, X, l }; });
-  return sec('展開予測（4コーナー）', `ペース <b style="font-size:14px;color:${x.pace === 'H' ? 'var(--red)' : 'var(--ink)'}">${x.pace}</b>`, `<div class="tk" style="height:${46 + lanes.length * 48}px"><small>← 進行方向　先行しそうな馬 ${x.front}頭</small>${at.map(a => `<div class="${a.h.waku === cd ? 'cd' : ''} ${a.known ? '' : 'un'}" style="left:${a.X.toFixed(1)}%;top:${34 + a.l * 48}px">${f(a.h, 'o')}${esc([...a.h.name].slice(0, 4).join(''))}</div>`).join('')}</div>${real}<p class="note">南関での近5走のコーナー位置から並べた予測です。内外は表しません。${x.known < x.n ? `南関の近走がない${x.n - x.known}頭は、まん中に薄く置いています。` : ''}${chk?.n ? `過去${chk.n}レースで実際の並びとの一致度は${chk.rho.toFixed(2)}でした（1が完全一致、0が無関係）。` : ''}</p>`);
-}
-function indexCard(v, r) {
-  const fm = report?.next?.form, x = past(v) && fm ? index(r, past(v), fm) : null; if (!x) return wait('指数ランキング', !fm && past(v) ? '重みを検証中です' : noForm(v));
-  const rk = new Map((v.odds?.horses || []).map(h => [h.no, h.rank])), t = report.next.tests?.form, by = new Map(Object.values(r.entries).map(h => [h.no, h])), rows = allIndex ? x.rows : x.rows.slice(0, 5), hi = x.rows[0].point, lo = x.rows.at(-1).point;
-  return sec('指数ランキング', '50がこのレースの平均', `<div class="tb">${rows.map(h => `<div class="ir ${h.waku === v.judge?.main.waku ? 'cd' : ''}"><span class="num pp">${h.rank}</span>${f(by.get(h.no))}<div><b>${esc(h.name)}</b><small>${rk.get(h.no) ? rk.get(h.no) + '番人気' : ''}${h.n ? '' : '　南関の近走なし'}${h.good.length ? '　良い点：' + h.good.join('・') : ''}</small><span class="bar"><i style="width:${Math.max(4, 100 * (h.point - lo) / (hi - lo || 1)).toFixed(0)}%"></i></span></div><b class="num">${h.point}</b></div>`).join('')}</div>${x.rows.length > 5 ? `<button class="btn" data-act="index">${allIndex ? '上位5頭にする' : '全頭を見る'}</button>` : ''}<p class="note">${PARTS.filter((_, k) => fm.w[k] > 0).join('・')}から計算し、オッズは使っていません。${t?.verdict === 'plus' ? '過去の検証では、単勝オッズに足すと当たり方が良くなりました。' : t ? '過去の検証では、単勝オッズに足しても良くなるとは確かめられていません。参考です。' : ''}</p>`);
+  const x = past(v) ? fourth(r, past(v)) : null; if (!x) return wait('4コーナーの並び', noForm(v) + (v.corner ? `。実際は ${esc(v.corner)}` : ''));
+  const by = new Map(Object.values(r.entries).map(h => [h.no, h])), right = r.turn === '右', lo = x.horses[0].at, hi = Math.max(lo + .15, x.horses.at(-1).at), used = [], cd = v.judge?.main.waku, chk = report?.next?.corner?.b, CX = 180, CY = 262;
+  const pts = x.horses.map(h => { const t = -64 + 128 * (h.at - lo) / (hi - lo); let l = 0; while (used.some(u => u.l === l && Math.abs(u.t - t) * Math.PI / 180 * (142 + l * 29) < 29)) l++; used.push({ t, l }); const R = 142 + l * 29, a = t * Math.PI / 180 * (right ? -1 : 1); return { h: by.get(h.no), known: h.known, x: CX + R * Math.sin(a), y: CY - R * Math.cos(a) }; }), deep = Math.max(...used.map(u => u.l)), top = Math.max(0, CY - 142 - deep * 29 - 24);
+  const path = R => { const a = 72 * Math.PI / 180; return `M${CX - R * Math.sin(a)} ${CY - R * Math.cos(a)}A${R} ${R} 0 0 1 ${CX + R * Math.sin(a)} ${CY - R * Math.cos(a)}`; };
+  return sec('4コーナーの並び', `先行しそうな馬 ${x.front}頭　ペース${{ H: '速い', M: 'ふつう', S: '遅い' }[x.pace]}`, `<svg class="tr" viewBox="0 ${top.toFixed(0)} 360 ${(232 - top).toFixed(0)}" role="img" aria-label="予測した並び：${x.horses.map(h => h.no).join('、')}"><path d="${path(142 + deep * 14.5)}" fill="none" stroke="#15130F" stroke-width="${32 + deep * 29}"/><path d="${path(122)}" fill="none" stroke="${WHITE}" stroke-width="2"/><text x="${right ? 330 : 30}" y="228" text-anchor="middle" font-family="Zen Kaku Gothic New" font-size="12" fill="${DIM}">前</text><text x="${right ? 30 : 330}" y="228" text-anchor="middle" font-family="Zen Kaku Gothic New" font-size="12" fill="${DIM}">後ろ</text>${pts.map(p => `<g opacity="${p.known ? 1 : .4}"><rect x="${(p.x - 12.5).toFixed(1)}" y="${(p.y - 12.5).toFixed(1)}" width="25" height="25" rx="4" fill="${COLOR[p.h.waku]}" ${p.h.waku === cd ? `stroke="${GOLD}" stroke-width="2.5"` : ''}/><text x="${p.x.toFixed(1)}" y="${(p.y + 6.2).toFixed(1)}" text-anchor="middle" font-family="Barlow Condensed" font-size="18" font-weight="800" fill="${INK[p.h.waku]}">${p.h.no}</text></g>`).join('')}</svg>${v.corner ? `<p class="real"><span>実際</span><b class="n">${esc(v.corner)}</b></p>` : ''}<p class="note">南関での近5走の位置から出した予測です。${x.known < x.n ? `薄い${x.n - x.known}頭は南関の近走がありません。` : ''}${chk?.n ? `過去${chk.n}レースでの一致度は${chk.rho.toFixed(2)}（1で完全一致、0で無関係）。` : ''}</p>`);
 }
 function chart(series, t, fmt) {
-  const pts = series.flatMap(s => s.p), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), X = x => 40 + 290 * (x - x0) / (x1 - x0 || 1), Y = y => 12 + 96 * (1 - (y - y0) / (y1 - y0 || 1));
-  return `<svg viewBox="0 0 340 134" role="img" aria-label="推移">${[y1, y0].map(y => `<path d="M40 ${Y(y)}H330" stroke="#2A2418"/><text x="34" y="${Y(y) + 4}" text-anchor="end">${fmt(y)}</text>`).join('')}${series.map(s => `<path d="M${s.p.map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="${s.c}" stroke-width="2.4" ${s.d ? 'stroke-dasharray="5 4"' : ''}/>${s.p.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="3" fill="${s.c}"/>`).join('')}`).join('')}${[x0, x1].map((x, i) => `<text x="${X(x)}" y="128" text-anchor="${i ? 'end' : 'start'}">${x >= t ? '締切後' : `${Math.round((t - x) / 6e4)}分前`}</text>`).join('')}</svg><div class="lg">${series.map(s => `<span><i style="color:${s.c};border-top-style:${s.d ? 'dashed' : 'solid'}"></i>${s.l}</span>`).join('')}</div>`;
+  const pts = series.flatMap(s => s.p), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), X = x => 6 + 280 * (x - x0) / (x1 - x0 || 1), Y = y => 16 + 92 * (1 - (y - y0) / (y1 - y0 || 1)), tx = (x, y, a, c, s, w = 500, f = 'Barlow Condensed', z = 17) => `<text x="${x}" y="${y}" text-anchor="${a}" font-family="${f}" font-size="${z}" font-weight="${w}" fill="${c}">${s}</text>`;
+  return `<svg class="gr" viewBox="0 0 360 134" role="img" aria-label="推移">${series.map(s => { const e = s.p.at(-1); return `<path d="M${s.p.map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="${s.c}" stroke-width="3" stroke-linejoin="round" ${s.d ? 'stroke-dasharray="2 5" stroke-linecap="round"' : ''}/><circle cx="${X(e[0]).toFixed(1)}" cy="${Y(e[1]).toFixed(1)}" r="4.5" fill="${s.c}"/>${tx(296, Y(e[1]) + 6, 'start', s.c, `${s.l} ${fmt(e[1])}`, 700)}`; }).join('')}${[x0, x1].map((x, i) => tx(X(x), 130, i ? 'end' : 'start', DIM, x >= t ? '締切後' : `${Math.round((t - x) / 6e4)}分前`, 500, 'Zen Kaku Gothic New', 12)).join('')}</svg>`;
 }
 function charts(v, r) {
-  const j = v.judge, t = postMs(r), s = v.snaps?.filter(x => x.at) || [], C = ['#D8BE8A', '#6FD3E8', '#5FC77A'];
-  if (!j || !t || s.length < 2) return wait('推移グラフ', s.length ? '記録がまだ1回分です' : '材料がまだ揃っていません');
-  const hs = j.main.two, line = (get, l, c, d) => ({ l, c, d, p: s.map(x => [x.at, get(x)]).filter(p => p[1] != null && Number.isFinite(p[1])) });
-  const a = hs.flatMap((h, i) => [line(x => x.odds.win[h.no], `${h.no}番 単勝`, C[i]), line(x => x.odds.place[h.no]?.[0], `${h.no}番 複勝（下限）`, C[i], true)]).filter(x => x.p.length > 1), b = [line(x => marketFrames(x.odds.waku)?.frames[j.main.waku], `${j.main.waku}枠の枠連シェア`, C[0])].filter(x => x.p.length > 1);
-  return `<section><div class="h"><h2>推移グラフ</h2></div>${a.length ? `<div class="gr"><p>候補枠の馬の単勝・複勝オッズ</p>${chart(a, t, y => y.toFixed(1))}</div>` : ''}${b.length ? `<div class="gr"><p>候補枠の枠連シェア</p>${chart(b, t, y => pct(y, 1))}</div>` : ''}</section>`;
+  const j = v.judge, t = postMs(r), s = v.snaps?.filter(x => x.at) || []; if (!j || !t || s.length < 2) return wait('オッズの動き', v.final && !s.length ? 'このレースは時刻ごとの記録がありません' : '記録が2回たまると出ます');
+  const line = (get, l, c, d) => ({ l, c, d, p: s.map(x => [x.at, get(x)]).filter(p => p[1] != null && Number.isFinite(p[1])) }), a = j.main.two.map((h, i) => line(x => x.odds.win[h.no], h.no + '番', i ? DIM : GOLD)).filter(x => x.p.length > 1), b = [line(x => marketFrames(x.odds.waku)?.frames[j.main.waku], j.main.waku + '枠', GOLD)].filter(x => x.p.length > 1);
+  return sec('オッズの動き', '', `${b.length ? `<h3>枠連の支持</h3>${chart(b, t, y => pct(y))}` : ''}${a.length ? `<h3>単勝オッズ</h3>${chart(a, t, y => y.toFixed(1))}` : ''}`);
+}
+function indexCard(v, r) {
+  const fm = report?.next?.form, x = past(v) && fm ? index(r, past(v), fm) : null; if (!x) return wait('指数', !fm && past(v) ? '重みを検証中です' : noForm(v));
+  const rk = new Map((v.odds?.horses || []).map(h => [h.no, h.rank])), t = report.next.tests?.form, by = new Map(Object.values(r.entries).map(h => [h.no, h])), rows = allIndex ? x.rows : x.rows.slice(0, 5), hi = x.rows[0].point, lo = x.rows.at(-1).point;
+  return sec('指数', '50がこのレースの平均', `<div class="ix">${rows.map(h => `<div><span class="n k">${h.rank}</span>${cloth(h.no, by.get(h.no).waku)}<div><p>${esc(h.name)}<small>${rk.get(h.no) ? rk.get(h.no) + '番人気' : ''}${h.n ? '' : '　南関の近走なし'}</small></p><i style="width:${Math.max(3, 100 * (h.point - lo) / (hi - lo || 1)).toFixed(0)}%"></i></div>${num(h.point)}</div>`).join('')}</div>${x.rows.length > 5 ? `<button class="more" data-act="index"><span>${allIndex ? '上位5頭にする' : `全${x.rows.length}頭を見る`}</span></button>` : ''}<p class="note">${PARTS.filter((_, k) => fm.w[k] > 0).join('・')}から計算し、オッズは使っていません。${t?.verdict === 'plus' ? '単勝オッズに足すと、当たり方が良くなりました。' : '単勝オッズに足しても当たり方は良くなっていません。参考です。'}</p>`);
 }
 const KIND = ['単勝', '複勝', '枠連', '馬連', 'ワイド', '枠単', '馬単', '3連複', '3連単'];
 function resultCard(v) {
-  const x = v.result; if (!x) return '';
-  const by = new Map(v.odds?.horses.map(h => [h.no, h]) || []), rows = allRows ? x.rows : x.rows.slice(0, 3);
-  return `<section><div class="h"><h2>結果・払戻</h2></div><div class="tb"><div class="fr hh"><span>着順</span><span>枠</span><span>馬番</span><span class="hn">馬名</span><span>タイム</span><span>オッズ</span></div>${rows.map(e => { const o = by.get(e.no); return `<div class="fr"><span class="ps ${v.call?.pick === e.no ? 'my' : ''}">${e.place}<small>着</small></span><span class="q k${e.waku}">${e.waku}</span><span class="q k${e.waku}">${e.no}</span><span class="hn"><b>${esc(e.name)}</b><span><i style="font-style:normal">${esc(e.sex || '')}${e.age || ''}</i><i style="font-style:normal">${esc(e.jockey)} ${esc(e.kg || '')}</i></span><span><i style="font-style:normal" class="num">${e.bw ? `${e.bw}${e.bwd ? `(${esc(e.bwd)})` : ''}` : ''}</i><i style="font-style:normal">${esc(e.trainer || '')}</i></span></span><span class="tt num"><b>${esc(showTime(e.time))}</b>${esc(e.margin || '')}<span>${e.last3f ? `(${e.last3f.toFixed(1)})` : ''}</span></span><span class="tt num"><b class="${o && o.win < 10 ? 'hot' : ''}">${o ? od(o.win) + '倍' : '―'}</b>${o ? o.rank + '人気' : ''}</span></div>`; }).join('')}</div>${x.rows.length > 3 ? `<button class="btn" data-act="rows">${allRows ? '3着までにする' : '全着順を見る'}</button>` : ''}
-  ${x.pays ? `<div class="tb" style="margin-top:14px">${KIND.map((k, i) => x.pays[k]?.length ? `<div class="py p${i}"><b>${k}</b><div>${x.pays[k].map(([c, y, p]) => `<p><b class="num">${esc(c)}</b><b class="num">${y.toLocaleString()}円</b><span>${p ? p + '人気' : ''}</span></p>`).join('')}</div></div>` : '').join('')}</div>` : ''}</section>`;
+  const x = v.result; if (!x) return ''; const o = new Map((v.odds?.horses || []).map(h => [h.no, h])), rows = allRows ? x.rows : x.rows.slice(0, 3);
+  return sec('結果', '', `<div class="rl">${rows.map(e => `<div><b class="n pl">${e.place}</b>${cloth(e.no, e.waku)}<div><p>${esc(e.name)}</p><small>${esc(e.jockey)}　${esc(e.sex || '')}${e.age || ''}　${e.bw ? `${e.bw}kg${e.bwd ? `(${esc(e.bwd)})` : ''}` : ''}</small></div><p class="ti"><b class="n">${esc(showTime(e.time))}</b><small>${o.get(e.no) ? o.get(e.no).rank + '番人気' : ''}</small></p></div>`).join('')}</div>${x.rows.length > 3 ? `<button class="more" data-act="rows"><span>${allRows ? '3着までにする' : '全着順を見る'}</span></button>` : ''}${x.pays ? `<div class="py">${KIND.map(k => x.pays[k]?.length ? `<div><span>${k}</span><div>${x.pays[k].map(([c, y, p]) => `<p><b class="n">${esc(c)}</b><b class="n y">${y.toLocaleString()}<small>円</small></b><small>${p ? p + '番人気' : ''}</small></p>`).join('')}</div></div>` : '').join('')}</div>` : ''}`);
 }
 function race(id) {
-  const r = db[id]; if (!r) return `<div class="tp"><a href="#/">${ico('M15 6l-6 6 6 6', 18, 2.2)}レース一覧</a></div><p class="empty">${info.now ? 'このレースのデータがありません。' : '読み込み中…'}</p>`;
-  const v = raceView(r, Date.now(), model()), on = v.state !== 'wait';
-  return `<div class="tp"><a href="#/">${ico('M15 6l-6 6 6 6', 18, 2.2)}レース一覧</a><div>${RELOAD}${starBtn(id)}</div></div>
-  <div class="rh"><h1>${v.venue} ${v.no}R</h1><b>${esc(v.name)}</b><p><span>発走 <span class="num">${v.post || '--:--'}</span>・${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span>${on ? `<span class="pill">${v.state === 'done' ? '判定盤面' : '現在盤面'} ${v.at ? clock(v.at) : '確定'}</span>` : ''}</p></div>
-  ${!on ? `<p class="empty">盤面待ちです。オッズは発走15分前から取り始めます。</p>${flowCard(v, r)}${indexCard(v, r)}` : shapeCard(v) + oddsCard(v) + wakuCard(v) + verdictCard(v) + buyCard(v) + riskCard(v) + compareCard(v) + flowCard(v, r) + charts(v, r) + indexCard(v, r)}${resultCard(v)}<a class="btn" style="margin-top:24px" href="#/">レース一覧に戻る</a>`;
+  const back = `<a class="bk" href="#/" aria-label="レース一覧">${ico('M15 5l-7 7 7 7')}</a>`, r = db[id]; if (!r) return `<header class="bar">${back}</header><p class="none">${info.now ? 'このレースのデータがありません。' : '読み込み中…'}</p>`;
+  const v = raceView(r, Date.now(), model()), on = v.state !== 'wait', open = v.left > 0 && !v.result;
+  return `<header class="bar rc">${back}<h1>${v.venue}<b class="n">${v.no}R</b></h1><span class="sp"></span>${RELOAD}${starBtn(id)}</header>
+  <div class="mt"><div><p>${esc(v.name)}</p><p class="sm">${v.dist ? `ダ${v.dist}m　` : ''}${v.runners}頭${v.going ? `　${esc(v.going)}` : ''}</p></div><div>${open ? `<p class="cd" data-post="${postMs(r)}">${cd(postMs(r) - Date.now())}</p>` : `<b class="n">${v.post || '--:--'}</b>`}<small>${open ? `${v.post} 発走` : v.result ? '確定' : '発走済み'}</small></div></div>
+  ${!on ? `<div class="hero">${scope([], { size: 358, center: EMPTY(['計測前', '発走15分前から始まります']) })}</div>${flowCard(v, r)}${indexCard(v, r)}` : heroCard(v) + verdictCard(v) + riskCard(v) + reasonCard(v) + recordCard(v) + cliffCard(v) + shapeCard(v) + pairCard(v) + buyCard(v) + compareCard(v) + flowCard(v, r) + charts(v, r) + indexCard(v, r)}${resultCard(v)}`;
 }
 
-const half = (x, l) => x.n ? `${l} ${x.n}${x.races ? '頭' : ''}：${x.hit}%（目安${x.base}%）・回収${x.back}%` : `${l} なし`;
+// ---- 成績
 const wilson = (k, n) => { const z = 1.96, p = k / n, d = 1 + z * z / n, c = p + z * z / 2 / n, e = z * Math.sqrt(p * (1 - p) / n + z * z / 4 / n / n); return [100 * (c - e) / d, 100 * (c + e) / d]; };
-const own = rows => { const n = rows.length, k = rows.filter(r => r.hit).length; return { n, k, hit: 100 * k / n, back: mean(rows.map(r => r.yen)), c: [wilson(k, n), k >= 5 ? boot(rows, q => mean(q.map(r => r.yen))) : null] }; };
-const live = [['全部', () => true], ['注目', r => r.level === 'see'], ['ふつう', r => r.level === 'normal'], ['見送り', r => r.level === 'skip'], ...['並び型', '中間型', '離れ型', '片極端型', '1頭枠'].map(t => [t, r => r.type === t]), ...VENUES.map(t => [t, r => r.venue === t]), ['乖離+2以上', r => r.gap >= 2], ['乖離+1', r => r.gap === 1]], marks = [['馬連・ワイドで買われた馬', r => r.buys || []], ['注意の人気馬', r => r.risk || []]];
-function liveScore() {
-  const rows = score?.rows || [], ln = ([l, q]) => { const o = own(q); if (o.n < 20) return `<div class="lt"><span>${l}</span><span class="num">${o.n}</span><span class="num">${o.k}回</span><span><small>20から率を出します</small></span></div>`; return `<div class="lt"><span>${l}</span><span class="num">${o.n}</span><span class="num">${wd(o.hit, o.c[0], '%')}</span><span class="num">${wd(o.back, o.c[1], '%')}</span></div>`; }, wd = (v, a, u) => `${v.toFixed(0)}${u}${a ? `<small>${a[0].toFixed(0)}〜${a[1].toFixed(0)}</small>` : ''}`;
-  return `<section><div class="h"><h2>自動採点</h2><small>発走前に固定した結論だけ</small></div>${!rows.length ? `<div class="dash">次の南関の開催日から、発走3分前の結論を<br>保存して、結果が出たら自動で採点します。${score?.wait ? `<br>結果待ち ${score.wait}レース` : ''}</div>` : `<div class="tb"><div class="lt hh"><span></span><span>数</span><span>3着内率</span><span>複勝回収率</span></div>${[...live.map(([l, f]) => [l, rows.filter(f)]), ...marks.map(([l, f]) => [l, rows.flatMap(f)])].filter(x => x[1].length).map(ln).join('')}</div><p class="note">小さい数字は、偶然でぶれる幅です。${rows.length < 100 ? `まだ${rows.length}レースなので、良し悪しは言えません。` : ''}結果待ちは${score.wait}レースです。</p>
-  <details class="rl"><summary>1レースずつ見る</summary>${rows.slice(-30).reverse().map(r => `<p><b>${jday(r.date)} ${r.venue}${r.no}R</b>${r.waku}枠 ${r.pick}番（${r.type}・乖離${sgn(r.gap)}・${LEVEL[r.level]}）${r.hit ? `${r.place}着 複勝${r.yen}円` : `${r.place || '―'}着`}</p>`).join('')}</details>`}</section>`;
+const own = rows => { const n = rows.length, k = rows.filter(r => r.hit).length, [lo, hi] = wilson(k, n); return { n, k, hit: 100 * k / n, back: mean(rows.map(r => r.yen)), lo, hi, base: null, bc: k >= 5 ? boot(rows, q => mean(q.map(r => r.yen))) : null }; };
+const LIVE = [['注目', r => r.level === 'see'], ['ふつう', r => r.level === 'normal'], ['見送り', r => r.level === 'skip'], ...TYPES.map(t => [t, r => r.type === t]), ...VENUES.map(t => [t, r => r.venue === t]), ['乖離+2以上', r => r.gap >= 2], ['乖離+1', r => r.gap === 1]], MARKS = [['馬連で買われた馬', r => r.buys || []], ['注意の人気馬', r => r.risk || []]];
+function livePart() {
+  const rows = score?.rows || []; if (!rows.length) return sec('自動採点', '', `<p class="none">次の南関の開催日から始まります。発走3分前の結論を保存し、書き換えずに結果で採点します。${score?.wait ? `結果待ちは${score.wait}レースです。` : ''}</p>`);
+  const o = own(rows), g = [...LIVE.map(([l, f]) => [l, rows.filter(f)]), ...MARKS.map(([l, f]) => [l, rows.flatMap(f)])].map(([l, q]) => [l, q]).filter(x => x[1].length), big = g.filter(x => x[1].length >= 20), few = g.filter(x => x[1].length < 20);
+  return sec('自動採点', '発走前に固定した結論だけ', `<div class="fig f3"><div>${num(o.n)}<p>レース</p></div><div>${num(o.hit.toFixed(0), '%')}<p>3着内率</p><small>${o.lo.toFixed(0)}〜${o.hi.toFixed(0)}%</small></div><div>${num(o.back.toFixed(0), '%')}<p>複勝の回収率</p><small>${o.bc ? `${o.bc[0].toFixed(0)}〜${o.bc[1].toFixed(0)}%` : ''}</small></div></div>${big.length ? dots(big.map(([l, q]) => [l, { ...own(q), u: '件' }, WHITE])) : ''}${few.length ? `<p class="note">20件まで率を出さないもの：${few.map(([l, q]) => `${l} ${q.length}件中${q.filter(r => r.hit).length}回`).join('、')}</p>` : ''}<p class="note">小さい幅は、偶然でぶれる範囲です。${o.n < 100 ? `まだ${o.n}レースなので、良し悪しは言えません。` : ''}結果待ちは${score.wait}レースです。</p>
+  <details><summary>1レースずつ見る</summary>${rows.slice(-40).reverse().map(r => `<p class="lg"><span class="n">${jday(r.date)[0]}</span><span>${r.venue}<b class="n">${r.no}R</b></span>${cloth(r.pick, r.waku, 's')}<span>${LEVEL[r.level]}</span><b class="${r.hit ? 'gold' : ''}">${r.place ? r.place + '着' : '―'}${r.hit ? ` ${r.yen}円` : ''}</b></p>`).join('')}</details>`);
 }
+const SAY = { see: '「注目」の優勢馬', skip: '「見送り」の優勢馬', pull: '馬連・ワイドの売れ方（全馬）', hot: '異常レシオが高い馬', form: '指数（全馬）', formMid: '指数1位の4番人気以下', above: '断層のすぐ上の優勢馬', pick: '優勢馬（全レース）', buy: '馬連で買われた馬', buyMid: '馬連で買われた4番人気以下' }, SAY0 = { frame: '枠のズレ（連対する枠を読む）', all: '枠のズレ（全馬の3着内）', mid: '枠のズレ（4番人気以下）', mark: '枠連で売れすぎの中穴馬', weak: '枠連で売れない人気馬', above: '断層のすぐ上の中穴馬', below: '断層のすぐ下の中穴馬', both: '売れすぎで断層のすぐ上の中穴馬' };
+const RES = { buy: ['買える水準', GOLD], plus: ['効いた', GOLD], minus: ['来なかった', WARN], none: ['確かでない', DIM], short: ['数が足りない', DIM] };
 function pattern() {
-  const p = report?.next, ok = p?.types, row = t => `<div class="pt"><div><b>${t.label}</b><span class="vt ${t.verdict}">${t.all.n ? PV[t.verdict] : 'まだ0レース'}</span></div>${t.all.n ? `<dl><div><dt>レース</dt><dd>${t.all.n}</dd></div><div><dt>3着内率</dt><dd>${t.all.hit}%</dd></div><div><dt>複勝回収率</dt><dd>${t.all.back}%</dd></div></dl><p>${half(t.a, '前半')}<br>${half(t.b, '後半')}<br>回収率のぶれの幅 ${t.all.backCi[0]}〜${t.all.backCi[1]}%</p>` : ''}</div>`;
-  const RES = { buy: '買える水準', plus: '効いた', minus: '逆に出た', none: '確かでない', short: '頭数不足' };
-  return head(1) + liveScore() + `<div class="dr"><div><b>過去の集計</b><small>${ok ? `${p.n}レース` : '集計中'}</small></div></div>${!ok ? '<div class="dash">南関の過去レースを集計しています。<br>終わるとここに型ごとの成績が出ます。</div>' : `<p class="note">${p.from} 〜 ${p.to}、南関・${MIN_FIELD}頭以上。候補枠の優勢の馬の複勝を1頭ずつ買った成績です。過去分は確定オッズでの判定なので、発走5分前に買える時点とは違います。前半は9月まで、後半は10月からです。</p>
-  <section><div class="h"><h2>型ごと</h2></div>${p.types.map(row).join('')}</section><section><div class="h"><h2>注目・見送り</h2></div>${p.levels.map(row).join('')}</section><section><div class="h"><h2>乖離の向き</h2></div>${p.gaps.map(row).join('')}</section><section><div class="h"><h2>競馬場ごと</h2></div>${p.venues.map(row).join('')}</section>
-  <section><div class="h"><h2>荒れの星</h2><small>4番人気以下が2頭以上来た割合</small></div><div class="bx"><table class="stt"><tr><th></th><th>前半</th><th>後半</th></tr>${[0, 1, 2, 3, 4].map(i => `<tr><td>${'★'.repeat(i + 1)}</td>${['a', 'b'].map(k => `<td>${p.stars[k][i].n ? `${p.stars[k][i].upset}%（${p.stars[k][i].n}）` : '―'}</td>`).join('')}</tr>`).join('')}</table></div></section>
-  <details class="rl"><summary>判定の材料は効いたか</summary>${NEW_TESTS.map(([k, l]) => `<p><b>${RES[p.tests[k].verdict]}</b>${l}</p>`).join('')}</details>`}
-  ${report?.a ? `<details class="rl"><summary>枠のズレと断層の検証</summary>${TESTS.map(([k, l]) => `<p><b>${RES[verdict(report.a, report.b, k)]}</b>${l}</p>`).join('')}</details>` : ''}`;
+  const p = report?.next, ok = p?.types, g = (t, q) => `<h3>${t}</h3>${dots(q.filter(x => x.all.n >= 20).map(x => [x.label, x.all, tone(x)]))}`, tests = [...(ok ? NEW_TESTS.filter(([k]) => p.tests[k]).map(([k, l]) => [p.tests[k].verdict, SAY[k] || l]) : []), ...(report?.a ? TESTS.map(([k, l]) => [verdict(report.a, report.b, k), SAY0[k] || l]) : [])], rank = { buy: 0, plus: 1, minus: 2, none: 3, short: 4 };
+  return `<header class="bar"><p class="logo">FRAME<i></i>SCOPE</p></header><h1 class="ph">成績</h1>${livePart()}
+  ${!ok ? wait('過去の集計', '南関の過去レースを集計しています') : sec('過去の集計', `${p.from.slice(0, 7).replace('-', '年')}月〜${p.to.slice(0, 7).replace('-', '年')}月　${p.n}レース`, `<p class="note">候補枠の優勢馬の複勝を、毎レース1頭ずつ買った成績です。確定オッズでの計算なので、発走5分前の成績とは少し違います。</p>${KEYS}${g('見る価値', p.levels)}${p.tests.buy && report.a?.weak ? `<h3>馬ごとの印</h3>${dots([['馬連で買われた馬', { ...p.tests.buy.all, u: '頭' }, tone(p.tests.buy)], ['注意の人気馬', (({ a: { weak: a }, b: { weak: b } }) => { const n = a.n + b.n, w = f => (a[f] * a.n + b[f] * b.n) / n; return { n, u: '頭', hit: w('hit'), base: w('base'), back: w('back'), diffCi: [Math.min(a.diffCi[0], b.diffCi[0]), Math.max(a.diffCi[1], b.diffCi[1])] }; })(report), WARN]])}` : ''}${g('型', p.types)}${g('乖離', p.gaps)}${g('競馬場', p.venues)}<p class="note">金は前半（9月まで）と後半（10月から）の両方で目安より来たもの、朱は両方で来なかったものです。${[...p.levels, ...p.types, ...p.gaps, ...p.venues].some(x => x.all.back > 100) ? '' : '複勝の回収が100%を超えた形はありません。'}</p>`)}
+  ${ok ? sec('荒れ具合は当たるか', '4番以下が2頭以上来た率', `<div class="ud">${[0, 1, 2, 3, 4].map(i => { const x = p.stars.b[i], y = p.stars.a[i]; return `<div>${num(x.upset == null ? '―' : x.upset.toFixed(0), '%')}<i style="height:${(x.upset || 0) * 1.7}px"><u style="bottom:${(y.upset || 0) * 1.7}px"></u></i>${rough(i + 1)}</div>`; }).join('')}</div><p class="note">4番人気以下が2頭以上、3着までに来たレースの割合です。棒が10月から、横線が9月まで。右の段ほど荒れる見込みのレースです。</p>`) : ''}
+  ${tests.length ? sec('何が効いたか', '前半・後半の両方で確かめる', `<div class="ts">${tests.sort((a, b) => rank[a[0]] - rank[b[0]]).map(([k, l]) => `<p><b style="color:${RES[k][1]}">${RES[k][0]}</b><span>${l}</span></p>`).join('')}</div>`) : ''}`;
 }
-function panel(kind) {
-  if (!kind) { sheet.hidden = true; sheet.innerHTML = ''; return; }
-  sheet.innerHTML = `<button class="shade" data-act="close" aria-label="閉じる"></button><div class="pn" role="dialog" aria-label="${kind === 'days' ? '開催日' : 'その他'}">${kind === 'days' ? `<h2>開催日を選ぶ</h2>${dates.map(d => `<button class="it ${d === date ? 'on' : ''}" data-date="${d}">${jday(d)}${d === date ? '<small>表示中</small>' : ''}</button>`).join('') || '<p class="note">まだ記録がありません。</p>'}` : `<h2>その他</h2><p class="note">オッズは公式の配布ファイルから、2分に1回までの決まりの中で自動で取ります。<br>最後に取れた時刻：オッズ ${info.odds_ok ? clock(Date.parse(info.odds_ok)) : 'まだ'}・出馬表と結果 ${info.race_ok ? clock(Date.parse(info.race_ok)) : 'まだ'}</p><a class="it" href="/potun">前の地方版（全場）を開く</a>`}<button class="btn" data-act="close">閉じる</button></div>`; sheet.hidden = false;
+// ---- 見方
+function about() {
+  const demo = [1.05, .92, 1, .8, 1.02, 1.36, .96, 1.04].map((ratio, i) => ({ waku: i + 1, ratio, expect: [.2, .15, .3, .45, .25, .3, .2, .15][i] })), q = [['計器', '扇の1つが1つの枠です。扇の幅はその枠の人気、白い輪は単勝オッズから計算した枠連の見込みです。輪からはみ出すほど、枠連で余計に売れています。届かない枠は売れていません。'], ['候補枠と乖離', '枠連の人気が2位と3位の枠が候補です。乖離は、単勝で見た順位から枠連の順位を引いた数です。大きいほうを先に出します。'], ['注目・見送り', `乖離が+1以上で、枠連の支持がふだんのばらつきより多ければ「注目」。乖離が0以下か、取消馬のいる枠は「見送り」です。${MIN_FIELD}頭未満は対象外です。`], ['優勢馬', '候補枠の人気上位2頭を、単勝人気・複勝ズレ・複勝シェア・異常レシオ・馬連ワイド・単勝の流れの6項目で比べ、多く上回ったほうです。同数なら人気上位です。'], ['型', `候補枠の人気上位2頭の組み合わせです。片方が単勝${EXTREME}倍以上なら片極端型、人気差1なら並び型、2なら中間型、3以上なら離れ型、1頭だけなら1頭枠です。`], ['断層', '人気順に見て、すぐ上の馬の1.5倍以上オッズが離れた所です。2倍以上は太い線にしています。'], ['人気馬に注意', '1〜3番人気なのに、その枠が枠連で売れていない馬です。過去の検証では、同じ単勝の馬より来ていません。'], ['売れ方の倍率', '馬連や複勝での売れ方を、同じ単勝オッズの馬の平均と比べた数です。1.00倍がふつうです。'], ['結論の固定', '発走3分前に結論を保存し、あとから書き換えません。結果が出たら自動で採点します。判定に使うのは、発走15〜3分前のうち5分前にいちばん近いオッズです。'], ['データ', '地方競馬公式のデータダウンロードだけを、決められた間隔（2分に1回まで）で使います。対象は浦和・船橋・大井・川崎です。']];
+  return `<header class="bar"><p class="logo">FRAME<i></i>SCOPE</p></header><h1 class="ph">見方</h1><div class="hero">${scope(demo, { size: 300, mark: 6, risk: [4], center: `<text x="180" y="174" text-anchor="middle" font-family="Zen Kaku Gothic New" font-size="16" font-weight="900" fill="${GOLD}">6枠が売れ</text><text x="180" y="202" text-anchor="middle" font-family="Zen Kaku Gothic New" font-size="16" font-weight="900" fill="${WARN}">4枠は売れず</text>` })}</div><p class="note ce">説明用の図です</p><dl class="ab">${q.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><p class="note">オッズの最終取得 ${info.odds_ok ? clock(Date.parse(info.odds_ok)) : 'まだ'}　出馬表と結果 ${info.race_ok ? clock(Date.parse(info.race_ok)) : 'まだ'}</p><a class="more" href="/potun"><span>前の地方版（全場）を開く</span></a>`;
+}
+function panel(on) {
+  if (!on) { sheet.hidden = true; sheet.innerHTML = ''; return; }
+  sheet.innerHTML = `<button class="shade" data-act="close" aria-label="閉じる"></button><div class="pn" role="dialog" aria-label="開催日を選ぶ"><h2>開催日</h2><div>${dates.map(d => { const [a, b] = jday(d); return `<button data-date="${d}" aria-pressed="${d === date}"><b class="n">${a}</b>${b}</button>`; }).join('') || '<p class="none">まだ記録がありません。</p>'}</div></div>`; sheet.hidden = false;
 }
 let shown = '';
 function render() {
-  const h = decodeURIComponent(location.hash.slice(1) || '/'), body = h.startsWith('/race/') ? race(h.slice(6)) : h.startsWith('/pattern') ? pattern() : home(), out = (err ? `<p class="err" role="alert">${esc(err)}</p>` : '') + body;
-  if (out !== shown) main.innerHTML = shown = out;
+  const h = decodeURIComponent(location.hash.slice(1) || '/'), k = h.startsWith('/pattern') ? 1 : h.startsWith('/about') ? 2 : 0, body = h.startsWith('/race/') ? race(h.slice(6)) : k === 1 ? pattern() : k === 2 ? about() : home(), out = (err ? `<p class="err" role="alert">${esc(err)}</p>` : '') + body;
+  nav.innerHTML = [['#/', 'レース', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v5M12 16v5M3 12h5M16 12h5'], ['#/pattern', '成績', 'M4 20V10M10 20V4M16 20v-8M22 20H2'], ['#/about', '見方', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5']].map(([u, l, d], i) => `<a href="${u}" ${i === k ? 'aria-current="page"' : ''}>${ico(d, i === k ? GOLD : '#8A8375')}${l}</a>`).join('');
+  if (out === shown) return;
+  main.classList.toggle('in', main.dataset.at !== h || !shown); if (info.now) main.dataset.at = h; main.innerHTML = shown = out;
 }
 async function getForm(id) { if (!id || form[id]?.runs) return; try { const j = await (await fetch('/api/frame/form?id=' + encodeURIComponent(id))).json(); form[id] = j.ok ? j : null; } catch { form[id] = null; } render(); }
 const raceId = () => { const h = decodeURIComponent(location.hash); return h.startsWith('#/race/') ? h.slice(7) : null; };
@@ -188,8 +201,11 @@ async function syncReport() { try { const j = await (await fetch('/api/frame/rep
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const a = b.dataset.act;
   if (b.dataset.star) { const id = b.dataset.star; mine.has(id) ? mine.delete(id) : mine.add(id); save('mine', [...mine]); render(); }
-  else if (b.dataset.date) { date = b.dataset.date; panel(); location.hash = '#/'; render(); sync(); }
-  else if (a === 'others') { open = !open; save('others', open); render(); } else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'only') { only = !only; save('only', only); if (only) { open = true; save('others', open); } render(); } else if (a === 'reload') sync(); else if (a === 'close') panel(); else if (a === 'days' || a === 'more') panel(a);
+  else if (b.dataset.date) { date = b.dataset.date; panel(); if (raceId()) location.hash = '#/'; render(); sync(); }
+  else if (b.dataset.tab) { tab = b.dataset.tab; save('tab', tab); render(); }
+  else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'reload') sync(); else if (a === 'close') panel(); else if (a === 'days') panel(true);
 });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') panel(); });
 addEventListener('hashchange', () => { err = ''; allRows = allIndex = false; panel(); render(); scrollTo(0, 0); sync(); });
+setInterval(() => { for (const el of document.querySelectorAll('[data-post]')) { const t = cd(el.dataset.post - Date.now()); if (el.innerHTML !== t) el.innerHTML = t; } }, 1000);
 render(); sync(); syncReport(); syncScore(); setInterval(() => document.hidden || sync(), 60000); setInterval(() => document.hidden || syncScore(), 600000); document.addEventListener('visibilitychange', () => document.hidden || sync());

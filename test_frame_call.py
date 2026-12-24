@@ -27,7 +27,7 @@ def case(r):
     if r.random() < .1: odds["waku"] = dict(list(odds["waku"].items())[:9])
     if r.random() < .1: odds["place"] = {}
     base = {k: round(v * r.uniform(.8, 1.3), 1) for k, v in odds["win"].items()} if r.random() < .7 else None
-    model = {"place": [.1, -.2, .01], "um": [.05, .1, .02], "wide": [0, -.1, 0], "source": "試験", "pullHot": .1} if r.random() < .5 else {}
+    model = {"place": [.1, -.2, .01], "um": [.05, .1, .02], "wide": [0, -.1, 0], "source": "試験", "pullHot": .1} if r.random() < .5 else {"um": [.05, .1, .02], "wide": [0, 0, 0], "pullHot": .1} if r.random() < .5 else {}
     return {"race": {"entries": {str(i + 1): {"no": i + 1, "waku": waku[i], "name": f"馬{i}"} for i in range(n)}}, "odds": odds, "base": base, "model": model}
 
 

@@ -48,6 +48,7 @@ export function pulls(horses, odds, model = MODEL) {
   const um = {}, wide = {}; hs.forEach((a, i) => hs.forEach((b, j) => { if (i !== j) um[k(a.no, b.no)] = (um[k(a.no, b.no)] || 0) + ex[i][j]; }));
   if (odds?.wide) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (j !== i) for (let c = 0; c < n; c++) if (c !== i && c !== j) { const v = p[i] * w2[j] / (W2 - w2[i]) * w3[c] / (W3 - w3[i] - w3[j]) / 3; for (const [x, y] of [[i, j], [i, c], [j, c]]) { const q = k(hs[x].no, hs[y].no); wide[q] = (wide[q] || 0) + v; } }
   for (const [name, e, bias] of [['um', um, model.um], ['wide', wide, model.wide]]) {
+    if (name === 'wide' && model.um.some(Boolean) && !model.wide.some(Boolean)) continue;       // 馬連だけ「ふつう」が決まっている間は、ワイドを混ぜない
     const b = odds?.[name] || {}, keys = Object.keys(e).filter(q => b[q] >= 1); if (keys.length < n * (n - 1) / 2 * .9) continue;
     const S = keys.reduce((a, q) => a + 1 / b[q], 0), T = keys.reduce((a, q) => a + e[q], 0);
     hs.forEach((h, i) => { const own = keys.filter(q => q.split('-').includes(String(h.no))), m = own.reduce((a, q) => a + 1 / b[q], 0) / S, x = own.reduce((a, q) => a + e[q], 0) / T, l = Math.log(p[i]); if (m && x) out[h.no].push(Math.log(m / x) - bias[0] - bias[1] * l - bias[2] * l * l); });

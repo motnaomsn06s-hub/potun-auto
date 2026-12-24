@@ -1580,7 +1580,7 @@ def due(capture=True,maintenance=True,async_capture=False):
 
 # FRAME SCOPE（南関専用）がトップ画面。以前の地方版は /potun にそのまま残す。
 FRAME=Frame(con,model=lambda:(frame_report() or {}).get("model"))
-FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","rules.mjs","patterns.mjs","form.mjs","evolve.mjs")}|{"app.css":"text/css"}
+FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","rules.mjs","patterns.mjs","form.mjs","evolve.mjs","scope.mjs")}|{"app.css":"text/css","fonts.css":"text/css","icon.png":"image/png"}
 @app.route("/")
 def home():
  r=send_from_directory(os.path.join(app.root_path,"frame"),"index.html",max_age=0);r.headers["Cache-Control"]="no-cache";return r
@@ -1590,6 +1590,11 @@ def potun_home():return send_from_directory(".","index.html")
 def frame_asset(name):
  if name not in FRAME_FILES:return jsonify(ok=False,error="not found"),404
  r=send_from_directory(os.path.join(app.root_path,"frame"),name,mimetype=FRAME_FILES[name],max_age=0);r.headers["Cache-Control"]="no-cache";return r
+@app.route("/frame/fonts/<name>")
+def frame_font(name):
+ # 書体（OFL）。名前に版が入らないので、長めに持たせつつ1日ごとに確かめる
+ if not re.fullmatch(r"(?:barlow|zen)-[\d-]+\.woff2",name):return jsonify(ok=False,error="not found"),404
+ return send_from_directory(os.path.join(app.root_path,"frame","fonts"),name,mimetype="font/woff2",max_age=2592000)
 @app.route("/api/frame/day")
 def frame_day():
  try:return jsonify(version=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],**FRAME.day(request.args.get("date")))

@@ -35,6 +35,7 @@ class FramePostgres(unittest.TestCase):
         r = c.get('/potun'); self.assertIn('api/status', r.get_data(as_text=True)); r.close()      # 前の地方版も開ける
         for n, m in self.a.FRAME_FILES.items():
             r = c.get('/frame/' + n); self.assertEqual((r.status_code, r.mimetype), (200, m)); r.close()
+        r = c.get('/frame/fonts/zen-900-0.woff2'); self.assertEqual((r.status_code, r.mimetype), (200, 'font/woff2')); r.close(); self.assertEqual(c.get('/frame/fonts/OFL-BarlowCondensed.txt').status_code, 404)
         self.assertEqual(c.get('/frame/index.html').status_code, 404); self.assertEqual(c.get('/frame/..%2fapp.py').status_code, 404)
 
 

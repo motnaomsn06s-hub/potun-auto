@@ -73,6 +73,7 @@ def pulls(hs, odds, m):
                     v = pij * w3[c] / (W3 - w3[i] - w3[j]) / 3
                     for x, y in ((i, j), (i, c), (j, c)): k = key(hs[x]["no"], hs[y]["no"]); wide[k] = wide.get(k, 0) + v
     for name, e in (("um", um), ("wide", wide)):
+        if name == "wide" and any(m["um"]) and not any(m["wide"]): continue
         b = odds.get(name) or {}; keys = [k for k in e if _ok(b.get(k))]
         if len(keys) < n * (n - 1) / 2 * .9: continue
         S, T = sum(1 / b[k] for k in keys), sum(e[k] for k in keys)
