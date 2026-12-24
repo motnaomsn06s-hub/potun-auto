@@ -28,7 +28,7 @@ export function raceView(r, now = Date.now()) {
 export function mergeInto(db, z) {
   for (const [id, x] of Object.entries(z.races)) {
     const r = db[id] ||= { id, venue: x.venue, date: x.date, no: x.no, snaps: [] };
-    for (const k of ['post', 'name', 'dist', 'going', 'weather', 'field', 'pay', 'pays', 'winPay', 'wakuPay', 'turn', 'corner']) if (x[k] != null && x[k] !== '') r[k] = x[k];
+    for (const k of ['post', 'name', 'dist', 'going', 'weather', 'field', 'pay', 'pays', 'winPay', 'wakuPay', 'turn', 'corner', 'corners']) if (x[k] != null && x[k] !== '') r[k] = x[k];
     if (x.entries) r.entries = { ...r.entries, ...x.entries };
     if (x.odds && Object.keys(x.odds.win).length) {
       const at = z.scope === 'monthly' ? null : z.stamp;

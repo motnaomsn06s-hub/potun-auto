@@ -4,7 +4,8 @@
 プログラムでの取得をこの機能に限って認め、当日ファイルは2分に1回までと決めている（2026-12-24に確認）。
 前回の取得時刻はDBに残すので、サーバーが再起動しても間隔は縮まらない。
 
-DBは frame_ で始まる3つの表を足すだけで、以前からの表は読み書きしない。
+月次のレース情報（1ファイル1日1回まで）は、指数と展開に使う近走を1年分ためるときだけ取る。
+DBは frame_ で始まる表を足すだけで、以前からの表は読み書きしない。
 """
 import csv
 import io
@@ -14,6 +15,8 @@ import unicodedata
 import zipfile
 from datetime import datetime, timedelta, timezone
 
+import frame_call
+
 JST = timezone(timedelta(hours=9))
 BASE = "https://www.keiba.go.jp/KeibaWeb/DataDownload/"
 VENUES = ("浦和", "船橋", "大井", "川崎")
@@ -21,11 +24,14 @@ MIN_GAP = 125                 # 秒。公式の上限（2分に1回）より少�
 RACE_EVERY = 30 * 60          # レース情報（出馬表・結果）は30分ごと
 QUIET_EVERY = 3 * 3600        # 南関の開催がない日は3時間ごとに確かめるだけ
 MAX_ZIP = 60_000_000
+MONTHS_BACK = 12              # 近走用にさかのぼる月数
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS frame_races(race_id TEXT PRIMARY KEY,date TEXT,payload TEXT,latest TEXT,updated_at TEXT);
 CREATE INDEX IF NOT EXISTS frame_races_date ON frame_races(date);
 CREATE TABLE IF NOT EXISTS frame_odds(race_id TEXT,at TEXT,payload TEXT,PRIMARY KEY(race_id,at));
-CREATE TABLE IF NOT EXISTS frame_state(k TEXT PRIMARY KEY,v TEXT)
+CREATE TABLE IF NOT EXISTS frame_state(k TEXT PRIMARY KEY,v TEXT);
+CREATE TABLE IF NOT EXISTS frame_calls(race_id TEXT PRIMARY KEY,date TEXT,at TEXT,fixed_at TEXT,payload TEXT);
+CREATE TABLE IF NOT EXISTS frame_runs(horse TEXT,race_id TEXT,date TEXT,payload TEXT,PRIMARY KEY(horse,race_id))
 """
 
 
@@ -54,7 +60,18 @@ def bet_of(s):
     if t.startswith("単勝"): return "win"
     if t.startswith("複勝"): return "place"
     if re.fullmatch(r"枠(連|番連勝)?(複|複式)|枠連", t): return "waku"
-    return None                                   # 枠単・馬連・三連単などは使わない
+    if re.fullmatch(r"馬(連|番連勝)?(複|複式)|馬連", t): return "um"
+    if re.match(r"ワイド|拡大馬(連|番連勝)?複?", t): return "wide"
+    return None                                   # 枠単・馬単・三連単などは使わない
+
+
+def _rec(s):
+    """成績「1-2-3-10」→ [1着,2着,3着,着外]"""
+    v = re.findall(r"\d+", _n(s))
+    return [int(x) for x in v[:4]] if len(v) >= 4 else None
+
+
+def pair_key(a, b): return f"{min(a, b)}-{max(a, b)}"
 
 
 def _rows(raw, need):
@@ -118,7 +135,7 @@ def read_zip(data, name=""):
                 if "racelist" in base:
                     kinds.add("race")
                     for b, g in _rows(raw, KEYS + ["発走時刻", "距離"]):
-                        race(b).update(post=_hm(g("発走時刻")), name=_n(g("レース名")), dist=_num(g("距離"), int), going=_n(g("馬場")), turn=_n(g("回り")), corner=next((x for x in (_n(g(f"コーナー通過順{i}")) for i in range(8, 0, -1)) if x), None), weather=_n(g("天候")), field=_num(g("頭数"), int))
+                        race(b).update(post=_hm(g("発走時刻")), name=_n(g("レース名")), dist=_num(g("距離"), int), going=_n(g("馬場")), turn=_n(g("回り")), corner=next((x for x in (_n(g(f"コーナー通過順{i}")) for i in range(8, 0, -1)) if x), None), corners=[x for x in (_n(g(f"コーナー通過順{i}")) for i in range(1, 9)) if x], weather=_n(g("天候")), field=_num(g("頭数"), int))
                 elif "horselist" in base:
                     for b, g in _rows(raw, KEYS + ["枠番", "馬番", "馬名"]):
                         no, waku = _num(g("馬番"), int), _num(g("枠番"), int)
@@ -126,7 +143,7 @@ def read_zip(data, name=""):
                             continue
                         st = _n(g("着順"))
                         race(b).setdefault("entries", {})[str(no)] = {"no": no, "waku": waku, "name": _n(g("馬名")), "jockey": re.sub(r"^[^\w]+", "", _n(g("騎手名"))), "place": _num(st, int), "sex": _n(g("性")), "age": _num(g("齢"), int), "kg": _n(g("負担重量")), "trainer": "・".join(x for x in (_n(g("調教師所属")), _n(g("調教師"))) if x),
-                            "bw": _num(g("馬体重"), int), "bwd": _n(g("馬体重増減")), "time": _n(g("タイム")), "margin": _n(g("着差")), "last3f": _num(g("上がり3F")), "out": st if re.search("取消|除外|中止|失格", st) else None}
+                            "bw": _num(g("馬体重"), int), "bwd": _n(g("馬体重増減")), "time": _n(g("タイム")), "margin": _n(g("着差")), "last3f": _num(g("上がり3F")), "pop": _num(g("人気"), int), "rec": [_rec(g(k)) for k in ("全成績", "当競馬場成績", "うち当距離成績")], "out": st if re.search("取消|除外|中止|失格", st) else None}
                 elif "payback" in base:
                     for b, g in _rows(raw, KEYS + ["複勝組番1", "複勝払戻金1(円)", "枠複組番1", "枠複組番2", "枠複払戻金(円)"]):
                         r, pay = race(b), {}
@@ -155,11 +172,47 @@ def read_zip(data, name=""):
                         elif t == "place": od["place"][str(a)] = [o, _num(g("オッズ(最大)")) or o]
                         else:
                             c = _num(g("番号2"), int)
-                            if a <= 8 and c and 1 <= c <= 8: od["waku"]["-".join(map(str, sorted((a, c))))] = o
+                            if t == "waku":
+                                if a <= 8 and c and 1 <= c <= 8: od["waku"][pair_key(a, c)] = o
+                            elif c and c != a: od.setdefault(t, {})[pair_key(a, c)] = o
     if not kinds:
         raise ValueError("公式の「レース情報」「オッズ情報」のZIPではありません")
     m = re.search(r"(?:^|[/\"=])(?:\d{8}|\d{6})_(\d{10})\d*_", name or "")
     return {"races": races, "stamp": datetime.fromtimestamp(int(m[1]), JST).isoformat() if m else None, "kinds": kinds, "bets": bets}
+
+
+# ---------------------------------------------------------------- 終わったレース → 馬ごとの1走（frame/form.mjs の runsOf と同じ）
+def corner(text):
+    out, at = {}, 0
+    for m in re.finditer(r"\(([^)]*)\)|\d+", str(text or "")):
+        g = [int(x) for x in re.findall(r"\d+", m[1] if m[1] is not None else m[0])]
+        for x in g: out.setdefault(x, at + (len(g) + 1) / 2)
+        at += len(g)
+    return out
+
+
+def _sec(s):
+    m = re.fullmatch(r"(?:(\d+):)?(\d+(?:\.\d+)?)", s or "")
+    return int(m[1] or 0) * 60 + float(m[2]) if m else None
+
+
+def runs_of(r):
+    es = [e for e in (r.get("entries") or {}).values() if (e.get("place") or 0) >= 1 and e.get("name")]
+    if len(es) < 5: return []
+    times = [t for t in (_sec(e.get("time")) for e in es) if t]; win = min(times) if times else None
+    cs = r.get("corners") or ([r["corner"]] if r.get("corner") else []); a, z = corner(cs[0]) if cs else {}, corner(cs[-1]) if cs else {}; l3 = sorted(e["last3f"] for e in es if e.get("last3f"))
+    r2 = lambda v: None if v is None else round(v + 1e-9, 2)
+    return [(e["name"], {"d": r["date"], "v": r["venue"], "r": r["no"], "m": r.get("dist"), "g": r.get("going") or "", "f": len(es), "p": e["place"], "b": r2(_sec(e.get("time")) - win) if _sec(e.get("time")) and win else None,
+                         "s": r2(a[e["no"]]) if len(cs) > 1 and e["no"] in a else None, "c": r2(z.get(e["no"])), "l": l3.index(e["last3f"]) + 1 if e.get("last3f") else None, "j": e.get("jockey") or ""}) for e in es]
+
+
+def month_due(now, posts, state):
+    """近走用の月次ファイルを取るか。レースの前後は触らず、1つの月は1日1回まで、取れた月は二度と取らない。"""
+    if any(-5 <= (t - now).total_seconds() / 60 <= 25 for t in posts): return None
+    for i in range(MONTHS_BACK + 1):
+        y, m = divmod(now.year * 12 + now.month - 1 - i, 12); k = f"{y}-{m + 1:02d}"
+        if not state.get("month_ok_" + k) and state.get("month_try_" + k) != now.date().isoformat(): return k
+    return None
 
 
 # ---------------------------------------------------------------- いつ取るか
@@ -184,9 +237,11 @@ def races_due(now, day, last, open_races):
 
 # ---------------------------------------------------------------- 取って保存する
 def download(kind):
+    """kind は race / odds（当日）か、month:2026-11（月次のレース情報）"""
     import requests
-    path = {"race": "RaceDataDownload", "odds": "OddsDataDownload"}[kind]
-    r = requests.get(BASE + path, params={"type": "daily"}, headers={"User-Agent": "FrameScope/1.0 (potun-auto; personal use)"}, timeout=(5, 60), stream=True)
+    month = kind[6:].split("-") if kind.startswith("month:") else None
+    path = "OddsDataDownload" if kind == "odds" else "RaceDataDownload"
+    r = requests.get(BASE + path, params={"type": "monthly", "k_year": int(month[0]), "k_month": int(month[1])} if month else {"type": "daily"}, headers={"User-Agent": "FrameScope/1.0 (potun-auto; personal use)"}, timeout=(5, 60), stream=True)
     try:
         r.raise_for_status()
         buf = io.BytesIO()
@@ -199,8 +254,8 @@ def download(kind):
 
 
 class Frame:
-    def __init__(self, con, fetch=download, clock=lambda: datetime.now(JST)):
-        self.con, self.fetch, self.clock, self.ready = con, fetch, clock, False
+    def __init__(self, con, fetch=download, clock=lambda: datetime.now(JST), model=lambda: None):
+        self.con, self.fetch, self.clock, self.model, self.ready = con, fetch, clock, model, False
 
     def init(self):
         c = self.con()
@@ -229,9 +284,15 @@ class Frame:
             c.close()
         rs = [json.loads(x["payload"]) for x in rows]
         when = lambda k: datetime.fromisoformat(st[k]) if st.get(k) else None
+        fixed = self.fix(rs, now)
         posts = [datetime.fromisoformat(f"{today}T{r['post']}:00+09:00") for r in rs if r.get("post")]
         kind = "odds" if odds_due(now, posts, when("odds_try")) else "race" if races_due(now, today, when("race_try"), any(not r.get("pay") for r in rs)) else None
-        if not kind: return None
+        month = None
+        if not kind:
+            last = max((t for t in (when("odds_try"), when("race_try"), when("month_at")) if t), default=None)
+            month = month_due(now, posts, st) if not last or (now - last).total_seconds() >= MIN_GAP else None
+            if not month: return "fix:" + ",".join(fixed) if fixed else None
+            return self.month(month, now)
         c = self.con()                                # 取りに行く前に時刻を残す（失敗しても間隔を守る）
         try:
             self._set(c, kind + "_try", now.isoformat()); c.commit()
@@ -253,15 +314,92 @@ class Frame:
             c.close()
         return kind + (":ERR " + err if err else ":OK")
 
+    def month(self, k, now):
+        c = self.con()
+        try:
+            self._set(c, "month_try_" + k, now.date().isoformat()); self._set(c, "month_at", now.isoformat()); c.commit()
+        finally:
+            c.close()
+        try:
+            z = read_zip(*self.fetch("month:" + k)); c = self.con()
+            try:
+                n = sum(self._runs(c, r) for r in z["races"].values()); self._set(c, "month_ok_" + k, now.isoformat()); c.commit()
+            finally:
+                c.close()
+            return f"month:{k}:OK {n}"
+        except Exception as e:
+            return f"month:{k}:ERR {type(e).__name__}: {str(e)[:200]}"
+
+    @staticmethod
+    def _runs(c, r):
+        rows = runs_of(r)
+        for name, x in rows:
+            c.execute("INSERT INTO frame_runs(horse,race_id,date,payload) VALUES(%s,%s,%s,%s) ON CONFLICT(horse,race_id) DO NOTHING", (name, r["id"], r["date"], json.dumps(x, ensure_ascii=False)))
+        return len(rows)
+
+    def fix(self, rs, now):
+        """発走3分前を過ぎたら、その時点の判定盤面で結論を1回だけ保存する。発走後には作らない・書き換えない。"""
+        todo = [r for r in rs if r.get("post") and r.get("entries") and 0 < (datetime.fromisoformat(f"{r['date']}T{r['post']}:00+09:00") - now).total_seconds() <= 180]
+        if not todo: return []
+        done, c = [], self.con()
+        try:
+            for r in todo:
+                if c.execute("SELECT 1 AS n FROM frame_calls WHERE race_id=%s", (r["id"],)).fetchone(): continue
+                post = datetime.fromisoformat(f"{r['date']}T{r['post']}:00+09:00"); left = lambda s: (post - datetime.fromisoformat(s["at"])).total_seconds() / 60
+                snaps = [{"at": x["at"], "odds": json.loads(x["payload"])} for x in c.execute("SELECT at,payload FROM frame_odds WHERE race_id=%s ORDER BY at", (r["id"],)).fetchall()]
+                ok = sorted((s for s in snaps if 3 <= left(s) <= 15), key=lambda s: (abs(left(s) - 5), left(s)))
+                if not ok: continue
+                first = next((s for s in snaps if left(s) > left(ok[0])), None); j = frame_call.judge(r, ok[0]["odds"], first and first["odds"]["win"], self.model())
+                if not j: j = {"level": "skip", "rule": frame_call.RULE, "none": True}
+                c.execute("INSERT INTO frame_calls(race_id,date,at,fixed_at,payload) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(race_id) DO NOTHING", (r["id"], r["date"], ok[0]["at"], now.isoformat(), json.dumps(j, ensure_ascii=False))); done.append(r["id"])
+            c.commit()
+        finally:
+            c.close()
+        return done
+
+    def form(self, rid):
+        """そのレースの馬の、その日より前の近走（南関・新しい順に8走まで）。"""
+        if not self.ready: self.init()
+        c = self.con()
+        try:
+            x = c.execute("SELECT payload FROM frame_races WHERE race_id=%s", (rid,)).fetchone(); r = json.loads(x["payload"]) if x else {}; out = {}
+            names = [e["name"] for e in (r.get("entries") or {}).values() if e.get("name")]
+            if names:
+                for y in c.execute(f"SELECT horse,payload FROM frame_runs WHERE horse IN ({','.join(['%s'] * len(names))}) AND date<%s ORDER BY date DESC", (*names, r["date"])).fetchall():
+                    v = out.setdefault(y["horse"], [])
+                    if len(v) < 8: v.append(json.loads(y["payload"]))
+            return {"ok": True, "runs": out, "months": sum(k.startswith("month_ok_") for k in self._state(c))}
+        finally:
+            c.close()
+
+    def score(self):
+        """発走前に固定した結論の採点。払戻が出たレースだけ。取消になった馬は数えない。"""
+        if not self.ready: self.init()
+        c = self.con()
+        try:
+            rows = c.execute("SELECT k.race_id,k.date,k.payload AS call,r.payload AS race FROM frame_calls k JOIN frame_races r USING(race_id) ORDER BY k.date,k.race_id").fetchall()
+        finally:
+            c.close()
+        out, wait = [], 0
+        for x in rows:
+            j, r = json.loads(x["call"]), json.loads(x["race"])
+            if j.get("none"): continue
+            if not r.get("pay"): wait += 1; continue
+            e = (r.get("entries") or {}).get(str(j["pick"])) or {}
+            if re.search("取消|除外", e.get("out") or ""): continue
+            yen = r["pay"].get(str(j["pick"]), 0); out.append({"id": x["race_id"], "date": x["date"], "venue": r["venue"], "no": r["no"], **{k: j.get(k) for k in ("waku", "pick", "type", "gap", "level", "win", "pickRank", "z", "rule")}, "place": e.get("place"), "hit": 1 if yen else 0, "yen": yen, "frame": 1 if str(j["waku"]) in ((r.get("wakuPay") or {}).get("pair") or "").split("-") else 0})
+        return {"ok": True, "rows": out, "wait": wait}
+
     def save(self, z, now):
         at = z["stamp"] or now.isoformat()
         c = self.con()
         try:
             for rid, x in z["races"].items():
                 old = c.execute("SELECT payload,latest FROM frame_races WHERE race_id=%s FOR UPDATE", (rid,)).fetchone()
-                p = json.loads(old["payload"]) if old else {}
+                p = json.loads(old["payload"]) if old else {}; fresh = "pay" not in p
                 odds = x.pop("odds", None)
-                p.update({k: v for k, v in x.items() if v not in (None, "", {})})
+                p.update({k: v for k, v in x.items() if v not in (None, "", {}, [])})
+                if fresh and x.get("pay"): self._runs(c, p)          # 結果が出たら、次からの近走に足す
                 latest = json.dumps({"at": at, "odds": odds}, ensure_ascii=False) if odds and odds["win"] else old["latest"] if old else None
                 c.execute("INSERT INTO frame_races(race_id,date,payload,latest,updated_at) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(race_id) DO UPDATE SET payload=EXCLUDED.payload,latest=EXCLUDED.latest,updated_at=EXCLUDED.updated_at",
                           (rid, x["date"], json.dumps(p, ensure_ascii=False), latest, now.isoformat()))
@@ -284,6 +422,7 @@ class Frame:
             snaps = {}
             for x in c.execute("SELECT o.race_id,o.at,o.payload FROM frame_odds o JOIN frame_races r USING(race_id) WHERE r.date=%s ORDER BY o.at", (date,)).fetchall() if date else []:
                 snaps.setdefault(x["race_id"], []).append({"at": x["at"], "odds": json.loads(x["payload"])})
+            calls = {x["race_id"]: {**json.loads(x["payload"]), "at": x["at"], "fixed_at": x["fixed_at"]} for x in c.execute("SELECT * FROM frame_calls WHERE date=%s", (date,)).fetchall()} if date else {}
             st = self._state(c)
             recorded = c.execute("SELECT COUNT(*) AS n FROM frame_races r WHERE payload LIKE %s AND EXISTS(SELECT 1 FROM frame_odds o WHERE o.race_id=r.race_id)", ('%"pay"%',)).fetchone()["n"]
         finally:
@@ -292,7 +431,7 @@ class Frame:
         for x in rows:
             s, last = snaps.get(x["race_id"], []), json.loads(x["latest"]) if x["latest"] else None
             if last and all(y["at"] != last["at"] for y in s): s = sorted(s + [last], key=lambda y: datetime.fromisoformat(y["at"]))
-            races[x["race_id"]] = {**json.loads(x["payload"]), "snaps": s}
+            races[x["race_id"]] = {**json.loads(x["payload"]), "snaps": s, "call": calls.get(x["race_id"])}
         err = st.get("odds_error") or st.get("race_error") or ""
         return {"ok": True, "date": date, "dates": dates, "races": races, "recorded": recorded, "error": err, "odds_ok": st.get("odds_ok"), "race_ok": st.get("race_ok"), "now": self.clock().isoformat()}
 

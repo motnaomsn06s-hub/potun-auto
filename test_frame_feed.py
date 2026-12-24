@@ -12,8 +12,8 @@ from pathlib import Path
 
 import frame_feed as F
 
-RACELIST = ["競馬場", "競走年月日", "レース番号", "発走時刻", "競走種類名称", "レース名", "距離", "天候", "馬場", "頭数"]
-HORSE = ["競馬場", "競走年月日", "レース番号", "枠番", "帽色", "馬番", "馬名", "騎手名", "着順", "人気", "性", "齢", "負担重量", "調教師所属", "調教師", "馬体重", "馬体重増減", "タイム", "着差", "上がり3F"]
+RACELIST = ["競馬場", "競走年月日", "レース番号", "発走時刻", "競走種類名称", "レース名", "距離", "天候", "馬場", "頭数", "コーナー通過順1", "コーナー通過順2"]
+HORSE = ["競馬場", "競走年月日", "レース番号", "枠番", "帽色", "馬番", "馬名", "騎手名", "着順", "人気", "性", "齢", "負担重量", "調教師所属", "調教師", "馬体重", "馬体重増減", "タイム", "着差", "上がり3F", "全成績", "当競馬場成績", "うち当距離成績"]
 PAY = ["競馬場", "競走年月日", "レース番号", "レース名", "単勝組番", "単勝払戻金（円）", "単勝人気", "複勝組番1", "複勝払戻金1（円）", "複勝人気1", "複勝組番2", "複勝払戻金2（円）", "複勝人気2",
        "複勝組番3", "複勝払戻金3（円）", "複勝人気3", "枠複組番1", "枠複組番2", "枠複払戻金（円）", "枠複人気"]
 ODDS = ["競馬場", "競走年月日", "レース番号", "賭式", "番号1", "番号2", "番号3", "オッズ", "オッズ（最大）", "人気"]
@@ -32,9 +32,9 @@ def zipped(files, enc="utf-8"):
 
 
 def race_zip(day="20261221", post="2010", done=False):
-    rows = [["大井", day, 11, post, "特別", '"聖夜特別, 記念"', 1600, "晴", "良", 12], ["門別", day, 1, "1500", "普通", "対象外", 1200, "晴", "良", 8]]
+    rows = [["大井", day, 11, post, "特別", '"聖夜特別, 記念"', 1600, "晴", "良", 12] + (["2,1,(3,4),5,6,7,8,9,10,11,12".replace(",", "・"), "2・1・9"] if done else ["", ""]), ["門別", day, 1, "1500", "普通", "対象外", 1200, "晴", "良", 8, "", ""]]
     fin = {2: 1, 1: 2, 9: 3}
-    horses = [["大井", day, 11, WAKU[i], "白", i + 1, f"テスト{i + 1}", "◇見習太郎" if i == 0 else "騎手" + str(i), (fin.get(i + 1, i + 5) if done else ""), "", "牝", 4, "54.0", "大井", "調教師" + str(i), 470 + i, "+2", "1:28.0" if done else "", "", 38.1 if done else ""] for i in range(12)]
+    horses = [["大井", day, 11, WAKU[i], "白", i + 1, f"テスト{i + 1}", "◇見習太郎" if i == 0 else "騎手" + str(i), (fin.get(i + 1, i + 5) if done else ""), "", "牝", 4, "54.0", "大井", "調教師" + str(i), 470 + i, "+2", "1:28.0" if done else "", "", 38.1 if done else "", "3-2-1-10", "1-0-0-4", ""] for i in range(12)]
     pay = [["大井", day, 11, "聖夜", 2, 330, 2, 2, 140, 2, 1, 110, 1, 9, 210, 4, 1, 2, '"1,120"', 1]] if done else []
     return zipped({f"{day}_racelist.csv": csv_text(RACELIST, rows), f"{day}_horselist.csv": csv_text(HORSE, horses), f"{day}_payback.csv": csv_text(PAY, pay)})
 
@@ -46,7 +46,7 @@ def odds_zip(day="20261221", scale=1.0, enc="utf-8", waku=True):
         for a in range(1, 9):
             for b in range(a, 9):
                 if a < b or WAKU.count(a) > 1: o.append(["大井", day, 11, "枠複", b, a, "", 5.0 + 7 * a * b, "", ""])
-    o += [["大井", day, 11, "枠単", 1, 2, "", 9.9, "", ""], ["大井", day, 11, "３連単", 1, 2, 3, "1,234.5", "", ""], ["門別", day, 1, "単勝", 1, "", "", 1.5, "", ""]]
+    o += [["大井", day, 11, "枠単", 1, 2, "", 9.9, "", ""], ["大井", day, 11, "馬複", 2, 1, "", 4.4, "", ""], ["大井", day, 11, "ワイド", 1, 2, "", 2.0, 2.4, ""], ["大井", day, 11, "３連単", 1, 2, 3, "1,234.5", "", ""], ["門別", day, 1, "単勝", 1, "", "", 1.5, "", ""]]
     return zipped({f"{day}_odds.csv": csv_text(ODDS, o)}, enc)
 
 
@@ -67,14 +67,14 @@ class Parser(unittest.TestCase):
         self.assertEqual(list(z["races"]), ["20261221-大井-11"])                         # 南関以外は残さない
         r = z["races"]["20261221-大井-11"]
         self.assertEqual((r["post"], r["dist"], r["name"]), ("20:10", 1600, "聖夜特別, 記念"))
-        e = r["entries"]["1"]; self.assertEqual((e["no"], e["waku"], e["name"], e["jockey"], e["place"], e["trainer"], e["bw"], e["time"], e["last3f"]), (1, 1, "テスト1", "見習太郎", 2, "大井・調教師0", 470, "1:28.0", 38.1))
+        e = r["entries"]["1"]; self.assertEqual((e["no"], e["waku"], e["name"], e["jockey"], e["place"], e["trainer"], e["bw"], e["time"], e["last3f"]), (1, 1, "テスト1", "見習太郎", 2, "大井・調教師0", 470, "1:28.0", 38.1)); self.assertEqual((e["rec"], len(r["corners"]), r["corner"]), ([[3, 2, 1, 10], [1, 0, 0, 4], None], 2, "2・1・9"))
         self.assertEqual(r["pays"], {"単勝": [["2", 330, 2]], "複勝": [["2", 140, 2], ["1", 110, 1], ["9", 210, 4]], "枠連": [["1-2", 1120, 1]]})
         self.assertEqual(r["pay"], {"2": 140, "1": 110, "9": 210})
         self.assertEqual(r["wakuPay"], {"pair": "1-2", "yen": 1120, "pop": 1})
 
     def test_odds_file(self):
         z = F.read_zip(odds_zip(), "20261221_1798000000_odds.zip"); o = z["races"]["20261221-大井-11"]["odds"]
-        self.assertEqual(z["bets"], {"win", "place", "waku"})
+        self.assertEqual(z["bets"], {"win", "place", "waku", "um", "wide"}); self.assertEqual((o["um"], o["wide"]), ({"1-2": 4.4}, {"1-2": 2.0}))
         self.assertEqual(o["win"]["2"], 3.3); self.assertEqual(o["place"]["3"], [3.3, 5.0])
         self.assertEqual(o["waku"]["2-3"], 47.0); self.assertIn("5-5", o["waku"]); self.assertNotIn("1-1", o["waku"])
         self.assertEqual(z["stamp"], datetime.fromtimestamp(1798000000, F.JST).isoformat())
@@ -86,7 +86,7 @@ class Parser(unittest.TestCase):
         with self.assertRaises(ValueError): F.read_zip(zipped({"readme.txt": "x"}))
 
     def test_bet_names(self):
-        for s, k in {"枠複": "waku", "枠連複": "waku", "枠番連勝複式": "waku", "枠連": "waku", "枠単": None, "枠連単": None, "馬複": None, "単勝": "win", "複勝式": "place", "３連複": None}.items():
+        for s, k in {"枠複": "waku", "枠連複": "waku", "枠番連勝複式": "waku", "枠連": "waku", "枠単": None, "枠連単": None, "馬複": "um", "馬連複": "um", "馬単": None, "ワイド": "wide", "単勝": "win", "複勝式": "place", "３連複": None}.items():
             self.assertEqual(F.bet_of(s), k, s)
 
     @unittest.skipUnless(shutil.which("node"), "node なし")
