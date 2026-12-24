@@ -9,7 +9,7 @@ import { index, fourth, PARTS, showTime } from './form.mjs';
 import { boot, mean } from './stats.mjs';
 import { ladder, COLOR, INK, EDGE } from './waku.mjs';
 import { scope, gate, onPhoto, reading, core, word } from './scope.mjs';
-import { flow, isLeft } from './flow.mjs';
+import { flow, isLeft, isNight } from './flow.mjs';
 import { LOGO } from './logo.mjs';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav'), sheet = $('#sheet'), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -149,7 +149,7 @@ const past = v => form[v.id]?.runs, noForm = v => form[v.id] === undefined ? '�
 function flowCard(v, r, brief) {
   const x = past(v) ? fourth(r, past(v)) : null; if (!x) return brief ? '' : wait('展開予測（4コーナー）', noForm(v) + (v.corner ? `。実際は ${esc(v.corner)}` : ''));
   const by = new Map(Object.values(r.entries).map(h => [h.no, h])), q = ix(v), chk = report?.next?.corner?.b, left = isLeft(r);
-  return sec('展開予測（4コーナー）', '近走からの予測', `${flow(x.horses, no => by.get(no), q?.rows, { axis: axisIn(v)?.no, pick: frameOf(v)?.no, left })}${v.corner ? `<p class="real"><span>実際</span><b class="n">${esc(v.corner)}</b></p>` : ''}<p class="note">${q ? '上の大きい馬ほど指数が高く、' : ''}${left ? '右' : '左'}にいるほど前です。上下は内外の位置ではありません。指数は参考の数字で、勝ち負けの判定ではありません。</p>${brief ? '' : `<details class="fd"><summary>図の決め方</summary><p class="note">左右は、南関での近5走のコーナー位置からの予測です。先頭と最後方の馬の間を4つに区切っています。${chk?.n ? `過去${chk.n}レースで、実際の順番との一致度は${chk.rho.toFixed(2)}でした（1で完全一致、0で無関係）。` : ''}${q ? `指数は${PARTS.filter((_, k) => report.next.form.w[k] > 0).join('・')}から計算し、オッズは使っていません。単勝オッズに足しても当たり方は良くなっていないので、参考の数字です。` : ''}内外の位置とペースは、当たると確かめられていないので出していません。</p></details>`}`);
+  return sec('展開予測（4コーナー）', '近走からの予測', `${flow(x.horses, no => by.get(no), q?.rows, { axis: axisIn(v)?.no, pick: frameOf(v)?.no, left, night: isNight(r) })}${v.corner ? `<p class="real"><span>実際</span><b class="n">${esc(v.corner)}</b></p>` : ''}<p class="note">${q ? '上の大きい馬ほど指数が高く、' : ''}${left ? '右' : '左'}にいるほど前です。上下は内外の位置ではありません。指数は参考の数字で、勝ち負けの判定ではありません。</p>${brief ? '' : `<details class="fd"><summary>図の決め方</summary><p class="note">左右は、南関での近5走のコーナー位置からの予測です。先頭と最後方の馬の間を4つに区切っています。${chk?.n ? `過去${chk.n}レースで、実際の順番との一致度は${chk.rho.toFixed(2)}でした（1で完全一致、0で無関係）。` : ''}${q ? `指数は${PARTS.filter((_, k) => report.next.form.w[k] > 0).join('・')}から計算し、オッズは使っていません。単勝オッズに足しても当たり方は良くなっていないので、参考の数字です。` : ''}内外の位置とペースは、当たると確かめられていないので出していません。</p></details>`}`);
 }
 function chart(series, t, fmt) {
   const pts = series.flatMap(s => s.p), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), X = x => 6 + 280 * (x - x0) / (x1 - x0 || 1), Y = y => 16 + 92 * (1 - (y - y0) / (y1 - y0 || 1)), tx = (x, y, a, c, s, w = 500, f = 'Barlow Condensed', z = 17) => `<text x="${x}" y="${y}" text-anchor="${a}" font-family="${f}" font-size="${z}" font-weight="${w}" fill="${c}">${s}</text>`;

@@ -71,7 +71,7 @@ for (const f of ['app.mjs', 'view.mjs', 'verify.mjs', 'rules.mjs', 'patterns.mjs
 console.log('FRAME SCOPE: すべて通過');
 
 // 展開予測の図：16頭でも馬どうしの段が重ならず、左右は予測した前後の順のまま
-{ const { plan, flow, zoneOf, isLeft } = await import('./frame/flow.mjs');
+{ const { plan, flow, zoneOf, isLeft, isNight, sunset } = await import('./frame/flow.mjs');
   const hs = Array.from({ length: 16 }, (_, i) => ({ no: i + 1, at: .1 + (i * 7 % 16) * .05, known: i !== 5 && i !== 9 })), rows = hs.map((h, i) => ({ no: h.no, rank: i + 1, point: 70 - i })), p = plan(hs, rows);
   assert.equal(p.known.length, 14); assert.equal(p.rest.length, 2);
   p.known.slice(1).forEach((h, i) => assert.ok(h.y - p.known[i].y >= h.r + p.known[i].r, '段が重なる'));
@@ -82,4 +82,7 @@ console.log('FRAME SCOPE: すべて通過');
   assert.deepEqual([{ venue: '浦和', dist: 1400 }, { venue: '大井', dist: 1600 }, { venue: '大井', dist: 1650 }, { venue: '大井', dist: 1600, turn: '右' }, { venue: '船橋', dist: 1200, turn: '左' }].map(isLeft), [true, false, true, false, true]);
   const at = (svg, n) => +new RegExp(`<text x="([\\d.]+)"[^>]*text-anchor="middle"[^>]*Barlow[^>]*>${n}</text>`).exec(svg)[1], ent = no => ({ name: 'アイウ', waku: Math.ceil(no / 2) });   // 左回りは前の馬ほど右、右回りは左
   assert.ok(at(flow(hs, ent, null, { left: true }), 1) > at(flow(hs, ent, null, { left: true }), 7)); assert.ok(at(flow(hs, ent, null, { left: false }), 1) < at(flow(hs, ent, null, { left: false }), 7));
+  for (const [d, m] of [['2026-12-25', 16 * 60 + 32], ['2026-06-21', 19 * 60], ['2026-03-20', 17 * 60 + 53], ['2026-09-23', 17 * 60 + 38]]) assert.ok(Math.abs(sunset(d) - m) <= 3, d + ' ' + sunset(d));
+  assert.deepEqual(['16:25', '17:00', '18:25', ''].map(post => isNight({ date: '2026-12-25', post })), [false, true, true, false]); assert.ok(!isNight({ date: '2026-06-21', post: '18:25' }));
+  assert.ok(!/NaN|undefined/.test(flow(hs, ent, rows, { left: false, night: true, axis: 2, pick: 2 })));
   console.log('展開予測の図: 通過'); }
