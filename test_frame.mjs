@@ -63,3 +63,4 @@ for (const f of ['app.mjs', 'view.mjs', 'verify.mjs', 'rules.mjs', 'patterns.mjs
 // 枠理論の図：8枠が左右に1つずつ、候補枠は枠連2位と3位、まん中に乖離
 { const f = [[4, 1, 1], [6, 2, 4], [3, 3, 2], [7, 4, 3], [8, 5, 5], [1, 6, 7], [5, 7, 6], [2, 8, 8]].map(([waku, rank, winRank]) => ({ waku, rank, winRank })), s = ladder(f, 6, 3);
   assert.equal(s.split('<circle').length - 1, 18); assert.ok(s.includes('6枠は枠連2位、単勝4位') && s.includes('>+2<')); assert.ok(ladder(f, 3, 6).includes('>−1<')); assert.equal(COLOR.length, 9); assert.ok(!/NaN|undefined/.test(ladder(f.slice(0, 5), 4, null))); }
+console.log('FRAME SCOPE: すべて通過');
