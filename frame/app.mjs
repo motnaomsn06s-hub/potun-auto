@@ -71,7 +71,7 @@ function home() {
 // ---- レース
 function heroCard(v) {
   const j = v.judge, m = j?.main, T = (y, s, w, c, t, f = 'Zen Kaku Gothic New') => `<text x="180" y="${y}" text-anchor="middle" font-family="${f}" font-size="${s}" font-weight="${w}" fill="${c}">${t}</text>`;
-  const center = !m ? EMPTY(!v.target ? ['対象外', `${MIN_FIELD}頭未満`] : v.board ? ['取得途中', '枠連のオッズ'] : ['枠連なし', 'オッズが出ていません']) : T(140, 17, 900, v.level === 'see' ? GOLD : WHITE, LEVEL[v.level]) + T(207, 82, 800, v.level === 'see' ? GOLD : WHITE, m.ratio == null ? '―' : m.ratio.toFixed(2), 'Barlow Condensed') + T(233, 13, 500, DIM, `${m.waku}枠の支持 ÷ 見込み`);
+  const center = !m ? EMPTY(!v.target ? ['対象外', `${MIN_FIELD}頭未満`] : v.board ? ['取得途中', '枠連のオッズ'] : ['枠連なし', 'オッズが出ていません']) : T(140, 17, 900, v.level === 'see' ? GOLD : WHITE, LEVEL[v.level]) + T(207, 82, 800, v.level === 'see' ? GOLD : WHITE, m.ratio == null ? '―' : m.ratio.toFixed(2), 'Barlow Condensed') + T(232, 12, 500, DIM, `${m.waku}枠 支持÷見込み`);
   return `<div class="hero">${marks(v, { size: 358, center })}</div>${m ? `<p class="key"><span><i class="o"></i>単勝の見込み</span><span><i class="b"></i>枠連の売れすぎ</span>${axisIn(v) ? '<span><i class="j"></i>軸馬の枠</span>' : ''}</p>` : ''}`;
 }
 // 軸馬：3着以内に来る見込みがいちばん高い1頭。単勝の支持・枠連のズレ・断層から
@@ -94,7 +94,8 @@ function verdictCard(v) {
 }
 function riskCard(v) {
   if (!v.risk?.length) return ''; const a = report?.a?.weak, b = report?.b?.weak, ok = a?.n && b?.n && verdict(report.a, report.b, 'weak') === 'minus';
-  return `<section class="warn"><p class="wl">人気馬に注意</p>${v.risk.map(h => `<div class="pick">${cloth(h.no, h.waku, 'l')}<div><h2>${esc(h.name)}</h2><p>${h.rank}番人気　単勝${od(h.win)}倍</p></div><p class="odds">${num(h.fr.toFixed(2), '倍')}<small>枠の支持÷見込み</small></p></div>`).join('')}${ok ? `<p class="note">同じ形の人気馬は過去${a.n + b.n}頭で3着内${((a.hit * a.n + b.hit * b.n) / (a.n + b.n)).toFixed(0)}%。同じ単勝の馬の${((a.base * a.n + b.base * b.n) / (a.n + b.n)).toFixed(0)}%より来ていません。</p>` : ''}</section>`;
+  const ax = v.axis && v.risk.find(h => h.no === v.axis.no);
+  return `<section class="warn"><p class="wl">人気馬に注意</p>${v.risk.map(h => `<div class="pick">${cloth(h.no, h.waku, 'l')}<div><h2>${esc(h.name)}</h2><p>${h.rank}番人気　単勝${od(h.win)}倍</p></div><p class="odds">${num(h.fr.toFixed(2), '倍')}<small>枠の支持÷見込み</small></p></div>`).join('')}${ax ? `<p class="note">${ax.no}番は軸馬です。3着内の見込みは${(v.axis.p * 100).toFixed(0)}%ですが、枠連では見込みほど売れていません。</p>` : ''}${ok && !(ax && v.risk.length < 2) ? `<p class="note">同じ形の人気馬は過去${a.n + b.n}頭で3着内${((a.hit * a.n + b.hit * b.n) / (a.n + b.n)).toFixed(0)}%。同じ単勝の馬の${((a.base * a.n + b.base * b.n) / (a.n + b.n)).toFixed(0)}%より来ていません。</p>` : ''}</section>`;
 }
 // 根拠：大きな数字と短い説明。はっきりしたものだけ金
 function reasonCard(v) {
