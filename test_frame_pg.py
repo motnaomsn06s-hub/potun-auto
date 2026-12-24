@@ -16,13 +16,19 @@ class FramePostgres(unittest.TestCase):
 
     def test_race_day_through_the_api(self):
         a = self.a; now = [T.T(19, 40)]; files = {'race': T.race_zip(), 'odds': T.odds_zip()}
+        files.update({f'month:2026-{m:02d}': T.race_zip('20261118', done=True) for m in range(1, 13)}, **{'month:2025-12': T.race_zip('20251218', done=True)})
         f = T.F.Frame(a.con, lambda k: (files[k], ''), lambda: now[0])
-        while now[0] < T.T(20, 11): a._leased_work('frame', f.step); now[0] += timedelta(seconds=15)
+        while now[0] < T.T(20, 9): a._leased_work('frame', f.step); now[0] += timedelta(seconds=15)
         with patch.object(a, 'FRAME', f):
             c = a.app.test_client(); r = c.get('/api/frame/day?date=2026-12-21')
             self.assertEqual(r.status_code, 200, r.get_data(as_text=True)); d = r.json
             self.assertEqual(list(d['races']), ['20261221-大井-11']); self.assertGreaterEqual(len(d['races']['20261221-大井-11']['snaps']), 4); self.assertEqual(d['error'], '')
             self.assertIn('waku', d['races']['20261221-大井-11']['snaps'][0]['odds'])
+            call = d['races']['20261221-大井-11']['call']; self.assertEqual(call['fixed_at'], T.T(20, 7).isoformat()); self.assertEqual(c.get('/api/frame/score').json, {'ok': True, 'rows': [], 'wait': 1})
+            files['race'] = T.race_zip(done=True)
+            while now[0] < T.T(21, 30): a._leased_work('frame', f.step); now[0] += timedelta(seconds=15)
+            s = c.get('/api/frame/score').json; self.assertEqual((len(s['rows']), s['wait'], s['rows'][0]['pick']), (1, 0, call['pick'])); self.assertEqual(c.get('/api/frame/day?date=2026-12-21').json['races']['20261221-大井-11']['call'], call)
+            r = c.get('/api/frame/form?id=20261221-大井-11').json; self.assertTrue(r['ok'] and r['runs']['テスト2']); self.assertEqual(c.get('/api/frame/form?id=x').status_code, 400)
 
     def test_pages(self):
         c = self.a.app.test_client(); r = c.get('/'); self.assertIn('FRAME SCOPE', r.get_data(as_text=True)); r.close()

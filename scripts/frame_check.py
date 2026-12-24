@@ -23,11 +23,11 @@ time.sleep(100)                       # 起動後の最初の取り込みを待�
 d = json.loads(get("/api/frame/day")[1]); rs = d["races"]
 ok = {"top": "FRAME SCOPE" in get("/")[1], "app": "raceView" in get("/frame/app.mjs")[1], "potun": "api/status" in get("/potun")[1],
       "rules": "judge" in get("/frame/rules.mjs")[1], "patterns": "patternReport" in get("/frame/patterns.mjs")[1], "gold": "#D8BE8A" in get("/frame/app.css")[1]}
-flows = []
-for k in sorted(rs)[:3]:               # 展開予測が読めるか（読めなくても公開の失敗にはしない）
-    try: f = json.loads(get("/api/frame/flow?id=" + urllib.parse.quote(k))[1]); flows.append([k, f.get("ok"), (f.get("flow") or {}).get("flow_confidence"), len((f.get("flow") or {}).get("horses", []))])
-    except Exception as e: flows.append([k, f"{type(e).__name__}: {e}"])
-print("flow:", json.dumps(flows, ensure_ascii=False))
+forms = []
+for k in sorted(rs)[:3]:               # 近走の取り込みの進み具合（足りなくても公開の失敗にはしない）
+    try: f = json.loads(get("/api/frame/form?id=" + urllib.parse.quote(k))[1]); forms.append([k, f.get("ok"), f.get("months"), len(f.get("runs", {}))])
+    except Exception as e: forms.append([k, f"{type(e).__name__}: {e}"])
+print("form:", json.dumps(forms, ensure_ascii=False)); s = json.loads(get("/api/frame/score")[1]); ok["score"] = bool(s.get("ok")); print("score:", len(s.get("rows", [])), s.get("wait"))
 health = json.loads(get("/api/capture-health")[1])
 print(json.dumps({"version": d["version"], "date": d["date"], "races": sorted(rs), "entries": sum(bool(r.get("entries")) for r in rs.values()), "with_pay": sum(bool(r.get("pay")) for r in rs.values()), "with_waku_pay": sum(bool(r.get("wakuPay")) for r in rs.values()),
                   "snaps": {k: [(s["at"], len(s["odds"]["win"]), len(s["odds"]["waku"])) for s in r["snaps"]] for k, r in rs.items() if r["snaps"]}, "error": d["error"], "race_ok": d["race_ok"], "odds_ok": d["odds_ok"], "pages": ok,
