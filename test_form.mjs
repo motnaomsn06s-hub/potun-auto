@@ -1,12 +1,13 @@
 // 指数・展開・進化版の検証の試験  node test_form.mjs
 import assert from 'node:assert/strict';
-import { corner, runsOf, index, fourth, collect, fitForm, recordIsBefore, cornerCheck } from './frame/form.mjs';
-import { judge, pulls, upsetProb, place, lead, shape } from './frame/rules.mjs';
+import { corner, sec, showTime, runsOf, index, fourth, collect, fitForm, recordIsBefore, cornerCheck } from './frame/form.mjs';
+import { judge, risky, pulls, upsetProb, place, lead, shape } from './frame/rules.mjs';
 import { evolveReport, NEW_TESTS } from './frame/evolve.mjs';
 import { expectedFrames, exactaProbs, winProbs, top3Probs } from './frame/frame.mjs';
 import { MODEL } from './frame/model.mjs';
 const sum = a => a.reduce((s, x) => s + x, 0), close = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
 assert.deepEqual(corner('(5,11),3,12-8,13'), { 5: 1.5, 11: 1.5, 3: 3, 12: 4, 8: 5, 13: 6 }); assert.deepEqual(corner('2・1・(3,*4)'), { 2: 1, 1: 2, 3: 3.5, 4: 3.5 }); assert.deepEqual(corner(''), {});
+assert.deepEqual([sec('499'), sec('1277'), sec('1:27.7'), sec('2093'), showTime('1277'), showTime('499'), showTime('')], [49.9, 87.7, 87.7, 129.3, '1:27.7', '49.9', '―']);
 // 公式の形のレースを作る。strength が強いほど前に来る。馬は200頭が何度も走る
 let seed = 5; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, gauss = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(6.2832 * rnd());
 const W = [1, 2, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8], pool = Array.from({ length: 400 }, (_, i) => ({ name: '馬' + i, q: gauss() * .7, front: rnd(), rec: [0, 0, 0, 0] }));
@@ -31,6 +32,7 @@ const hs = last.horses, pl = pulls(hs, { um: last.um }); assert.equal(Object.key
 const u = upsetProb(hs); assert.ok(u > 0 && u < 1); { const n = 200000, p = winProbs(hs), o = p.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0]).slice(3).map(x => x[1]), t = top3Probs(p, ...MODEL.top3); assert.ok(u <= sum(o.map(i => t[i])) / 2 + 1e-9); void n; }
 const j = judge(hs, { waku: last.waku, um: last.um }); assert.ok(['see', 'normal', 'skip'].includes(j.level) && Number.isFinite(j.main.z) && j.main.expect > 0); assert.equal(j.level === 'skip', j.main.gap <= 0); assert.ok(place(hs, j.main.pick.no).text);
 { const odds = { win: Object.fromEntries(hs.map(h => [h.no, h.win])), waku: last.waku }, w = j.main.waku, up = { ...odds, waku: Object.fromEntries(Object.entries(last.waku).map(([k, v]) => [k, k.split('-').includes(String(w)) ? v / 1.4 : v])) }; assert.equal(lead(odds, up, hs, w).sign, 'up'); assert.equal(lead(odds, odds, hs, w).sign, null); assert.equal(lead({ win: {} }, up, hs, w), null); }
+{ const w = hs.find(h => h.no === [...hs].sort((a, b) => a.win - b.win)[0].no).waku, cold = Object.fromEntries(Object.entries(last.waku).map(([k, v]) => [k, k.split('-').includes(String(w)) ? v * 2 : v])); assert.ok(risky(hs, cold).some(h => h.waku === w && h.fr < .9)); }
 // 検証：単勝に読み違いのある世界では指数が効き、関係のないものは「効いた」にならない
 const rep = evolveReport(R); assert.ok(NEW_TESTS.every(([k]) => rep.tests[k]?.verdict)); assert.equal(rep.tests.form.verdict, 'plus', JSON.stringify(rep.tests.form)); assert.notEqual(rep.tests.pull.verdict, 'plus'); assert.equal(rep.leak, false); assert.ok(rep.model.upset.every((x, i, a) => !i || x >= a[i - 1])); assert.ok(shape(hs, rep.model).stars >= 1);
 console.log('指数・展開・検証: すべて通過');

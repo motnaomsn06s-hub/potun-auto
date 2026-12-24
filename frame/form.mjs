@@ -1,7 +1,9 @@
 // 公式の過去レースから、指数と4コーナーの予測を作る（純粋関数）。オッズは使わない
 import { mean, dot, logistic } from './stats.mjs';
 export const RUNS = 5, OLD = 400;                              // 使うのは近い5走、400日以内
-const sec = s => { const m = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(s || ''); return m ? (+(m[1] || 0)) * 60 + +m[2] : null; };
+// 公式のタイムは「1277」（1分27秒7）や「499」（49秒9）。「1:27.7」の形も読む
+export const sec = s => { if (/^\d{3,5}$/.test(s || '')) { const v = s.padStart(4, '0'); return +v.slice(0, -3) * 60 + +v.slice(-3) / 10; } const m = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(s || ''); return m ? (+(m[1] || 0)) * 60 + +m[2] : null; };
+export const showTime = s => { const t = sec(s); return t == null ? s || '―' : t >= 60 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}` : t.toFixed(1); };
 const r2 = v => v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100;
 // 「(5,11),3,12-8」→ 馬番ごとの位置。かっこの中は並走なので同じ順位にする
 export function corner(text) {

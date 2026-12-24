@@ -34,7 +34,7 @@ def case(r):
 class SameAsScreen(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node なし")
     def test_python_and_javascript_agree(self):
-        r = random.Random(3); cases = [case(r) for _ in range(300)]; race = F.read_zip(T.race_zip(done=True))["races"]["20261221-大井-11"]; race2 = {**race, "corners": ["(2,1),3,4", "9,2,1-(3,4)"], "corner": "9,2,1-(3,4)"}
+        r = random.Random(3); cases = [case(r) for _ in range(300)]; race = F.read_zip(T.race_zip(done=True))["races"]["20261221-大井-11"]; race2 = {**race, "entries": {k: {**e, "time": "1277" if e["place"] == 1 else str(1277 + 4 * e["place"])} for k, e in race["entries"].items()}, "corners": ["(2,1),3,4", "9,2,1-(3,4)"], "corner": "9,2,1-(3,4)"}
         out = subprocess.run(["node", "--input-type=module", "-e", JS], input=json.dumps({"cases": cases, "runs": [race, race2]}).encode(), capture_output=True, cwd=Path(__file__).parent)
         self.assertEqual(out.returncode, 0, out.stderr.decode()); js = json.loads(out.stdout)
         self.assertEqual(js["rule"], C.RULE)

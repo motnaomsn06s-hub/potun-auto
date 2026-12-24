@@ -7,6 +7,9 @@ on:
       show:
         description: 1レースの中身をログに出す（例 20261203-大井-10）
         required: false
+      offline:
+        description: 1 なら保存済みの月だけで計算し、公式には取りに行かない
+        required: false
 concurrency:
   group: frame-verify
 permissions:
@@ -14,7 +17,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,6 +34,7 @@ jobs:
         env:
           FRAME_KEEP: ${{ github.workspace }}/keep
           FRAME_SHOW: ${{ inputs.show }}
+          FRAME_OFFLINE: ${{ inputs.offline }}
       - uses: actions/cache/save@v4
         if: always()
         with:

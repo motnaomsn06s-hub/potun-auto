@@ -13,18 +13,26 @@ const now = new Date(Date.now() + 9 * 36e5), months = [];
 for (let [y, m] = from.split('-').map(Number); y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m <= now.getUTCMonth() + 1); m === 12 ? (y++, m = 1) : m++) months.push([y, m]);
 // 取った月は南関の行だけにして KEEP に残し、2回目からは公式に取りに行かない（今月分だけは日が変わったら取り直す）
 const KEEP = process.env.FRAME_KEEP || '', today = now.toISOString().slice(0, 10), kept = (y, m, k) => `${KEEP}/${y}-${String(m).padStart(2, '0')}-${k}.json.gz`; if (KEEP) mkdirSync(KEEP, { recursive: true });
-const db = {}, notes = []; let first = true;
+const OFFLINE = process.env.FRAME_OFFLINE === '1', tomorrow = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - 9 * 36e5 + 180_000;   // OFFLINE：保存済みだけで計算し、公式には行かない
+const todo = [], db = {}, notes = []; let first = true;
 const old = (y, m) => `${y}-${String(m).padStart(2, '0')}` < ODDS_FROM;
-for (const [y, m] of months) for (const path of old(y, m) ? ['RaceDataDownload'] : ['RaceDataDownload', 'OddsDataDownload']) {
-  const file = KEEP && kept(y, m, path[0] + '2'), have = file && existsSync(file) ? JSON.parse(gunzipSync(readFileSync(file))) : null, past = y < now.getUTCFullYear() || m < now.getUTCMonth() + 1;
-  if (have && (have.on === today || (past && have.on.slice(0, 7) > `${y}-${String(m).padStart(2, '0')}`))) { mergeInto(db, have); console.log(y, m, path, Object.keys(have.races).length + 'レース（保存済み）'); continue; }
-  const v1 = KEEP && kept(y, m, path[0]); if (v1 && existsSync(v1) && JSON.parse(gunzipSync(readFileSync(v1))).on === today) { console.log('::error::この月は今日もう取っています。公式の決まり（1日1回）なので、日付が変わってから動かしてください'); process.exit(1); }
+const list = months.flatMap(([y, m]) => (old(y, m) ? ['RaceDataDownload'] : ['RaceDataDownload', 'OddsDataDownload']).map(path => ({ y, m, path })));
+const load = f => f && existsSync(f) ? JSON.parse(gunzipSync(readFileSync(f))) : null, v1of = z => { for (const r of Object.values(z.races)) if (r.odds) { const { umaren, wakutan, ...o } = r.odds; r.odds = { ...o, ...(umaren ? { um: umaren } : {}) }; } return z; };
+for (const x of list) {
+  const { y, m, path } = x, month = `${y}-${String(m).padStart(2, '0')}`; x.file = KEEP && kept(y, m, path[0] + '2');
+  const have = load(x.file), past = month < today.slice(0, 7), v1 = load(KEEP && kept(y, m, path[0])), say = z => console.log(y, m, path, Object.keys(z.races).length + 'レース（保存済み）');
+  if (have && (have.on === today || (past && have.on.slice(0, 7) > month))) { mergeInto(db, have); say(have); }
+  else if (OFFLINE) { if (v1 || have) { const z = have || v1of(v1); mergeInto(db, z); say(z); } }
+  else todo.push({ ...x, late: v1?.on === today });               // 今日もう取った月は、日付が変わるまで待つ（月次は1日1回まで）
+}
+for (const { y, m, path, file, late } of todo.sort((a, b) => a.late - b.late)) {
+  if (late && Date.now() < tomorrow) { console.log('日付が変わるまで待ちます'); await new Promise(r => setTimeout(r, tomorrow - Date.now())); }
   if (!first) await new Promise(r => setTimeout(r, WAIT)); first = false;
-  const url = `${BASE}${path}?type=monthly&k_year=${y}&k_month=${m}`;
+  const url = `${BASE}${path}?type=monthly&k_year=${y}&k_month=${m}`, on = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
   try {
     const r = await fetch(url, { headers: { 'user-agent': 'FrameScope/1.0 (potun-auto; personal use)' }, signal: AbortSignal.timeout(180_000) });
     if (!r.ok) throw Error('HTTP ' + r.status);
-    const z = await readZip(new Uint8Array(await r.arrayBuffer()), ''); z.scope = 'monthly'; z.on = today; if (file) writeFileSync(file, gzipSync(JSON.stringify(z))); mergeInto(db, z);
+    const z = await readZip(new Uint8Array(await r.arrayBuffer()), ''); z.scope = 'monthly'; z.on = on; if (file) writeFileSync(file, gzipSync(JSON.stringify(z))); mergeInto(db, z);
     console.log(y, m, path, Object.keys(z.races).length + 'レース', z.bets.join(','), z.names.join('/'));
     if (path[0] === 'O' && Object.keys(z.races).length && !z.bets.includes('waku')) notes.push(`${y}年${m}月のオッズに枠連がありません`);
   } catch (e) {

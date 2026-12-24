@@ -192,6 +192,8 @@ def corner(text):
 
 
 def _sec(s):
+    """公式のタイムは「1277」（1分27秒7）や「499」（49秒9）。「1:27.7」の形も読む"""
+    if re.fullmatch(r"\d{3,5}", s or ""): return int(s.zfill(4)[:-3]) * 60 + int(s[-3:]) / 10
     m = re.fullmatch(r"(?:(\d+):)?(\d+(?:\.\d+)?)", s or "")
     return int(m[1] or 0) * 60 + float(m[2]) if m else None
 

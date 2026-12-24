@@ -2,7 +2,7 @@
 import { toHorses, toRow } from './nar.mjs';
 import { runners } from './frame.mjs';
 import { faults } from './dansou.mjs';
-import { judge, shape, materials, place, lead, pulls, MIN_FIELD } from './rules.mjs';
+import { judge, shape, materials, place, lead, pulls, risky, MIN_FIELD } from './rules.mjs';
 import { MODEL } from './model.mjs';
 
 export const postMs = r => r.post ? Date.parse(`${r.date}T${r.post}:00+09:00`) : null;
@@ -23,7 +23,7 @@ export function raceView(r, now = Date.now(), model = MODEL) {
   if (!b.board || !n) return { ...v, state: 'wait' };
   const all = toHorses(r, b.board.odds), hs = runners(all); if (hs.length < 3) return { ...v, state: 'wait' };
   const latest = toHorses(r, b.last.odds), f = faults(latest), j = v.target ? judge(all, b.board.odds, b.base?.odds?.win, model) : null, m = j?.main;
-  return { ...v, runners: hs.length, target: hs.length >= MIN_FIELD, shape: shape(hs, model), odds: f, final: !b.last.at || (t && b.last.at > t), out: latest.filter(h => h.scratched), board: Object.keys(b.board.odds.waku || {}).length > 0, judge: j, level: v.target && hs.length >= MIN_FIELD ? v.call?.level || j?.level || null : 'off', spot: m ? place(all, m.pick.no) : null, lead: m && b.base ? { ...lead(b.base.odds, b.board.odds, all, m.waku, model), from: b.base.at } : null, mats: j?.mats || materials(all, b.base?.odds?.win, pulls(all, b.board.odds, model), model), snaps: b.snaps };
+  return { ...v, runners: hs.length, target: hs.length >= MIN_FIELD, shape: shape(hs, model), odds: f, final: !b.last.at || (t && b.last.at > t), out: latest.filter(h => h.scratched), board: Object.keys(b.board.odds.waku || {}).length > 0, judge: j, level: v.target && hs.length >= MIN_FIELD ? v.call?.level || j?.level || null : 'off', risk: risky(all, b.board.odds.waku, model), spot: m ? place(all, m.pick.no) : null, lead: m && b.base ? { ...lead(b.base.odds, b.board.odds, all, m.waku, model), from: b.base.at } : null, mats: j?.mats || materials(all, b.base?.odds?.win, pulls(all, b.board.odds, model), model), snaps: b.snaps };
 }
 // 読み込んだZIPの中身を手元のレースに重ねる
 export function mergeInto(db, z) {

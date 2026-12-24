@@ -82,6 +82,11 @@ export function lead(first, last, horses, waku, model = MODEL) {
   const x = Math.log(b[0] / b[1]) - Math.log(a[0] / a[1]);
   return { waku: b[0] - a[0], win: b[1] - a[1], x, sign: x >= .08 ? 'up' : x <= -.08 ? 'down' : null };
 }
+// 危ない人気馬：1〜3番人気で、枠の枠連が単勝からの見込みより明らかに売れていない（z≦−GAP）
+export function risky(horses, board, model = MODEL) {
+  const g = frameGaps(horses, board, model); if (!g.ok || runners(horses).length < 9) return [];
+  const low = new Map(g.frames.filter(x => x.sign === 'down').map(x => [x.waku, x])); return faults(horses).horses.filter(h => h.rank <= 3 && low.has(h.waku)).map(h => ({ ...h, fr: low.get(h.waku).ratio, z: low.get(h.waku).z }));
+}
 // 結論：枠連2位・3位が候補枠。主役は乖離の大きいほう。odds＝{waku, um, wide}（枠連の表だけでもよい）
 export function judge(horses, odds, base = null, model = MODEL) {
   const o = odds?.waku ? odds : { waku: odds }, hs = runners(horses); if (hs.length < 4) return null;
