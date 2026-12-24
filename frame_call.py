@@ -145,5 +145,5 @@ def axis(race, odds, model=None):
         pull = 0 if f in gone else math.log(max(mk[1].get(f, 0), 1e-6) / E) - _dot([1, e, e * e, own == 2, own >= 3], m["bias"])
         nx, pv = (hs[order[k + 1]] if k + 1 < len(order) else None), (hs[order[k - 1]] if k else None)
         s = _dot([1, l, l * l * (1 if l > 0 else -1), max(-.7, min(.7, pull)), cap(math.log(nx["win"] / h["win"])) if nx else 0, cap(math.log(h["win"] / pv["win"])) if pv else 0], w); p = 1 / (1 + math.exp(-s))
-        if best is None or p > best["p"]: best = {"no": h["no"], "waku": f, "rank": k + 1, "win": h["win"], "p": p}
-    return {**best, "p": round(best["p"], 4)}
+        if best is None or p > best["p"]: best = {"no": h["no"], "waku": f, "rank": k + 1, "win": h["win"], "p": p, "f": round(max(-.7, min(.7, pull)), 4)}
+    return {**best, "p": round(best["p"], 4), "grade": "high" if best["p"] >= .85 and best["f"] > -.07 else "mid" if best["p"] >= .7 else "low"}

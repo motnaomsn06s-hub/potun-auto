@@ -13,7 +13,7 @@ import test_frame_feed as T
 
 JS = """import {judge,risky,RULE} from './frame/rules.mjs';import {axisOf} from './frame/axis.mjs';import {toHorses} from './frame/nar.mjs';import {MODEL} from './frame/model.mjs';import {runsOf} from './frame/form.mjs';
 const c=[];for await(const x of process.stdin)c.push(x);const q=JSON.parse(Buffer.concat(c));
-console.log(JSON.stringify({axis:q.cases.map(x=>{const a=axisOf(toHorses(x.race,x.odds),x.odds.waku,{...MODEL,...x.model,axis:{w:q.w}});return a&&{no:a.no,waku:a.waku,rank:a.rank,win:a.win,p:a.p}}),rule:RULE,model:MODEL,runs:q.runs.map(runsOf),out:q.cases.map(x=>{const hs=toHorses(x.race,x.odds),n=hs.filter(h=>!h.scratched&&h.win>=1).length;const j=n>=11?judge(hs,x.odds,x.base,{...MODEL,...x.model}):null;const M={...MODEL,...x.model};return j&&{risk:risky(hs,x.odds.waku,M).map(h=>h.no),buys:M.pullHot==null?[]:j.mats.filter(h=>h.pull!=null&&h.pull>=M.pullHot).sort((a,b)=>b.pull-a.pull).map(h=>h.no),waku:j.main.waku,rank:j.main.rank,winRank:j.main.winRank,gap:j.main.gap,type:j.main.type,pick:j.main.pick.no,z:j.main.z,ratio:j.main.ratio,sub:j.main.sub,level:j.level,other:j.sub.waku,win:j.main.pick.win,pickRank:j.main.pick.rank}})}))"""
+console.log(JSON.stringify({axis:q.cases.map(x=>{const a=axisOf(toHorses(x.race,x.odds),x.odds.waku,{...MODEL,...x.model,axis:{w:q.w}});return a&&{no:a.no,waku:a.waku,rank:a.rank,win:a.win,p:a.p,grade:a.grade}}),rule:RULE,model:MODEL,runs:q.runs.map(runsOf),out:q.cases.map(x=>{const hs=toHorses(x.race,x.odds),n=hs.filter(h=>!h.scratched&&h.win>=1).length;const j=n>=11?judge(hs,x.odds,x.base,{...MODEL,...x.model}):null;const M={...MODEL,...x.model};return j&&{risk:risky(hs,x.odds.waku,M).map(h=>h.no),buys:M.pullHot==null?[]:j.mats.filter(h=>h.pull!=null&&h.pull>=M.pullHot).sort((a,b)=>b.pull-a.pull).map(h=>h.no),waku:j.main.waku,rank:j.main.rank,winRank:j.main.winRank,gap:j.main.gap,type:j.main.type,pick:j.main.pick.no,z:j.main.z,ratio:j.main.ratio,sub:j.main.sub,level:j.level,other:j.sub.waku,win:j.main.pick.win,pickRank:j.main.pick.rank}})}))"""
 
 W = [-.04, .79, .1, 1.4, -.02, .04]
 
@@ -44,7 +44,7 @@ class SameAsScreen(unittest.TestCase):
         self.assertEqual(js["runs"], json.loads(json.dumps([F.runs_of(race), F.runs_of(race2)])))
         for i, (x, a) in enumerate(zip(cases, js["axis"])):
             b = C.axis(x["race"], x["odds"], {**x["model"], "axis": {"w": W}}); self.assertEqual(a is None, b is None, i)
-            if a: self.assertEqual({k: a[k] for k in ("no", "waku", "rank", "win")}, {k: b[k] for k in ("no", "waku", "rank", "win")}, i); self.assertAlmostEqual(a["p"], b["p"], 3)
+            if a: self.assertEqual({k: a[k] for k in ("no", "waku", "rank", "win", "grade")}, {k: b[k] for k in ("no", "waku", "rank", "win", "grade")}, i); self.assertAlmostEqual(a["p"], b["p"], 3)
         self.assertGreater(sum(a is not None for a in js["axis"]), 200); self.assertGreater(sum(a is not None and a["rank"] > 1 for a in js["axis"]), 5); self.assertIsNone(C.axis(cases[0]["race"], cases[0]["odds"], {}))
         got = 0
         for i, (x, a) in enumerate(zip(cases, js["out"])):

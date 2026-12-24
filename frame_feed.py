@@ -428,7 +428,7 @@ class Frame:
             if j.get("none") and not j.get("axis"): continue
             if not r.get("pay"): wait += 1; continue
             es = r.get("entries") or {}; a = j.get("axis"); ae = es.get(str(a["no"])) or {} if a else {}
-            if a and not re.search("取消|除外", ae.get("out") or ""): axes.append({"id": x["race_id"], "date": x["date"], "venue": r["venue"], "no": r["no"], "axis": a["no"], "waku": a["waku"], "rank": a["rank"], "p": a["p"], "win": a["win"], "place": ae.get("place"), "hit": 1 if (ae.get("place") or 99) <= 3 else 0, "yen": r["pay"].get(str(a["no"]), 0)})
+            if a and not re.search("取消|除外", ae.get("out") or ""): axes.append({"id": x["race_id"], "date": x["date"], "venue": r["venue"], "no": r["no"], "axis": a["no"], "waku": a["waku"], "rank": a["rank"], "p": a["p"], "grade": a.get("grade"), "win": a["win"], "place": ae.get("place"), "hit": 1 if (ae.get("place") or 99) <= 3 else 0, "yen": r["pay"].get(str(a["no"]), 0)})
             if j.get("none"): continue
             e = es.get(str(j["pick"])) or {}
             mark = lambda ns: [{"no": n, "yen": r["pay"].get(str(n), 0), "hit": 1 if r["pay"].get(str(n)) else 0} for n in ns or [] if not re.search("取消|除外", (es.get(str(n)) or {}).get("out") or "")]
