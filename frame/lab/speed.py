@@ -10,3 +10,5 @@ for n in range(3):
     print(f"{n+1}回目 HTML {t1:.2f}秒 すべて {time.time()-t:.2f}秒", [(a[0].split('/')[-1], a[3]) for a in z if a[3] > .8], "部品", len(ps), z[0][4])
     if n == 0: print(ps[:12]); print("sw", get("/sw.js")[1:4])
     if n < 2: time.sleep(15)
+r = json.loads(gzip.decompress(x) if (x := get("/api/frame/report")[5])[:2] == b"\x1f\x8b" else x)["report"] or {}; print("集計のワイド", (r.get("model") or {}).get("wide"), "作成", r.get("madeAt"))
+d = json.loads(gzip.decompress(x) if (x := get("/api/frame/day")[5])[:2] == b"\x1f\x8b" else x); print("版", d.get("version"), "日付", d["date"], d["dates"][:4], len(d["races"]), "エラー", d["error"], "出馬表", d["race_ok"], "1Rの頭数", {k: len(v.get("entries") or {}) for k, v in d["races"].items() if k.endswith("-01")})
