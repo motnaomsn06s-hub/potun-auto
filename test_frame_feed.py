@@ -185,6 +185,33 @@ class Store(unittest.TestCase):
         with self.assertRaises(RuntimeError): k.get("b", 20, 150, bad)
         self.assertEqual(k.get("b", 20, 150, make), 4)
 
+    def test_a_finished_day_without_a_record_is_filled_with_confirmed_odds(self):
+        rid = "20261221-大井-11"; old = F.read_zip(race_zip(done=True)); old["races"][rid].pop("pays"); self.f.init(); self.now = T(21, 20); self.f.save(old, self.now)      # 記録の版が、レースのあとに入った日
+        self.files = {"race": zipped({"x_racelist.csv": csv_text(RACELIST, [])}), "final:2026-12": odds_zip(), "month:2026-12": race_zip(done=True)} | {f"month:{y}-{m:02d}": race_zip(day=f"{y}{m:02d}05", done=True) for y, m in [(2025, 12)] + [(2026, k) for k in range(1, 12)]}
+        d = self.f.day("2026-12-21"); self.assertEqual((d["races"][rid]["snaps"], d["fill"]), ([], None)); day = lambda n: [k for k, t in self.calls if k[:5] in ("final", "month") and k.endswith("2026-12") and t.day == n]
+        self.now = T(0, 0) + timedelta(days=1); self.assertEqual(self.f.day("2026-12-21")["fill"], "2026-12-22"); self.run_until(T(2, 29) + timedelta(days=1)); self.assertNotIn("final:2026-12", day(22))      # 午前2時ごろの更新を待つ
+        self.run_until(T(9, 0) + timedelta(days=1)); self.assertEqual(day(22).count("final:2026-12"), 1); d = self.f.day("2026-12-21"); r = d["races"][rid]
+        self.assertEqual(([x["at"] for x in r["snaps"]], r["snaps"][0]["odds"]["waku"]["2-3"], d["fill"], r["call"], d["recorded"]), ([None], 47.0, None, None, 0)); self.assertEqual(self.f.score()["rows"], [])      # 記録にも採点にも混ぜない
+        self.run_until(T(9, 0) + timedelta(days=2)); r = self.f.day("2026-12-21")["races"][rid]; self.assertIn("枠連", r["pays"]); self.assertEqual(sum(k == "final:2026-12" for k, _ in self.calls), 1)
+        at = [t for k, t in self.calls if k[:5] in ("final", "month")]; self.assertGreaterEqual(min((b - a).total_seconds() for a, b in zip(at, at[1:])), 120)
+        for n in (22, 23): self.assertLessEqual(max(day(n).count(k) for k in ("final:2026-12", "month:2026-12")), 1)                  # 月次は1日1回まで
+
+    def test_the_fill_respects_the_daily_limit_and_gives_up(self):
+        j = lambda *a: datetime(2026, 12, *a, tzinfo=F.JST); lack = {"2026-12-24": {"odds", "race"}}
+        self.assertIsNone(F.final_due(j(25, 9, 0), [], {}, lack)); self.assertEqual(F.final_day(j(25, 9, 0), {}, "2026-12-24"), "2026-12-26")      # 12/25 の分は検証で使い終えている
+        self.assertIsNone(F.final_due(j(26, 0, 5), [], {}, lack)); self.assertEqual(F.final_due(j(26, 0, 12), [], {}, lack), ("odds", "2026-12", ["2026-12-24"]))
+        st = {"final_try_2026-12": "2026-12-26"}; self.assertEqual(F.final_due(j(26, 0, 20), [], st, lack)[0], "race"); self.assertIsNone(F.final_due(j(26, 0, 30), [], st | {"month_try_2026-12": "2026-12-26"}, lack))
+        self.assertIsNone(F.final_due(j(26, 12, 0), [j(26, 12, 10)], {}, lack)); self.assertIsNone(F.final_due(j(27, 9, 0), [], {"final_n_odds_2026-12-24": "3", "final_n_race_2026-12-24": "3"}, lack)); self.assertIsNone(F.final_day(j(27, 9, 0), {"final_n_odds_2026-12-24": "3"}, "2026-12-24"))
+        self.assertIsNone(F.final_due(j(26, 0, 12), [], {}, {"2026-12-25": {"odds"}})); self.assertIsNotNone(F.final_due(j(26, 2, 30), [], {}, {"2026-12-25": {"odds"}}))
+
+    def test_confirmed_odds_never_replace_a_record(self):
+        self.files = {"race": race_zip(), "odds": odds_zip()}; self.run_until(T(20, 12)); before = self.f.day()["races"]; self.files["final:2026-12"] = odds_zip(scale=3)
+        self.f.final("odds", "2026-12", ["2026-12-21"], T(9, 0) + timedelta(days=1)); self.assertEqual(self.f.day()["races"], before)
+
+    def test_only_the_missing_day_is_read(self):
+        both = {"a_odds.csv": csv_text(ODDS, [["大井", d, 11, "単勝", 1, "", "", 2.0, "", ""] for d in ("20261221", "20261222")])}
+        self.assertEqual(list(F.read_zip(zipped(both), "", ["2026-12-22"])["races"]), ["20261222-大井-11"]); self.assertEqual(len(F.read_zip(zipped(both))["races"]), 2)
+
     def test_only_new_tables(self):
         names = re.findall(r"(?:TABLE IF NOT EXISTS|INTO|FROM|UPDATE|JOIN) (\w+)", Path(F.__file__).read_text(encoding="utf-8"))
         self.assertTrue(all(n.startswith("frame_") for n in names if n not in ("SET",)), set(names))

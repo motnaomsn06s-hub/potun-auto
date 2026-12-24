@@ -1,0 +1,20 @@
+# 12/24 の確定オッズを、日付が変わったらすぐ取り込めるように、12/26 0:12〜0:30（日本時間）だけアプリを起こす。
+# 取り込みはアプリが自分で行う（公式の月次は1日1回まで）。ここで間に合わなければ、朝8時からの keepalive のときに取り込む。
+name: frame-final
+on:
+  schedule:
+    - cron: '12,32,52 15 25 12 *'
+  workflow_dispatch:
+concurrency:
+  group: frame-final
+permissions:
+  contents: read
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - run: python3 -u scripts/frame_final.py 2026-12-24

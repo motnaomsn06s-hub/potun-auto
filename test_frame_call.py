@@ -77,7 +77,7 @@ class FixAndScore(T.Store):
         files = {f"month:{'2025' if m == 0 else '2026'}-{m or 12:02d}": T.race_zip(f"{'2025' if m == 0 else '2026'}{m or 12:02d}10", done=True) for m in range(13)}; files["month:2026-08"] = OSError("だめ"); self.files = {"race": T.race_zip(), "odds": T.odds_zip(), **files}
         self.run_until(T.T(21, 30)); got = [(k, t) for k, t in self.calls if k.startswith("month:")]; self.assertEqual(sorted(k for k, _ in got), sorted(files)); t = [t for _, t in self.calls]
         self.assertGreaterEqual(min((b - a).total_seconds() for (_, a), (_, b) in zip(got, got[1:])), F.MIN_GAP); self.assertTrue(all(not -5 <= (T.T(20, 10) - x).total_seconds() / 60 <= 25 for _, x in got))
-        n = len(got); self.now += timedelta(days=1); self.run_until(T.T(9, 0) + timedelta(days=1)); self.now = T.T(8, 0) + timedelta(days=1); self.run_until(T.T(10, 0) + timedelta(days=1)); self.assertEqual([k for k, _ in self.calls if k.startswith("month:")][n:], ["month:2026-08"])     # 失敗した月だけ翌日に
+        n = len(got); self.now += timedelta(days=1); self.run_until(T.T(9, 0) + timedelta(days=1)); self.now = T.T(8, 0) + timedelta(days=1); self.run_until(T.T(10, 0) + timedelta(days=1)); self.assertEqual([k for k, _ in self.calls if k.startswith("month:")][n:], ["month:2026-12", "month:2026-08"])     # 結果が入らなかった前日の分と、失敗した月だけ翌日に
         f = self.f.form("20261221-大井-11"); self.assertEqual(f["months"], 12); self.assertEqual(len(f["runs"]["テスト2"]), 8); self.assertTrue(all(x["d"] < "2026-12-21" for v in f["runs"].values() for x in v)); self.assertEqual(f["runs"]["テスト2"][0]["p"], 1)
 
 

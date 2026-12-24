@@ -39,6 +39,8 @@ assert.equal(at(1).base.at, post - 15 * 6e4); assert.equal(at(-20).last.at, post
 const late = pickBoard({ ...r, snaps: r.snaps.slice(4) }, post); assert.deepEqual([late.state, late.late], ['live', true]);
 const v = raceView(r, post - 6e4); assert.equal(v.state, 'done'); assert.ok(v.target && v.judge && v.board && !v.result); assert.equal(v.odds.horses[0].no, 1); assert.equal(v.left, 1); assert.ok(v.mats.find(m => m.no === 9).flow < 0);
 assert.equal(raceView({ ...r, snaps: [] }).state, 'wait'); assert.equal(raceView({ ...r, entries: {} }).state, 'wait');
+// 発走前の記録がなく、確定オッズだけのレース：枠・乖離・型は出るが、時刻なし・固定した結論なしと分かる
+const only = raceView({ ...r, snaps: [{ at: null, odds: odds(1) }] }, post + 864e5); assert.deepEqual([only.state, only.at, only.final, only.call], ['done', null, true, null]); assert.ok(only.judge.main.waku);
 const ten = raceView({ ...r, entries: Object.fromEntries(Object.entries(r.entries).slice(0, 10)) }, post); assert.equal(ten.target, false); assert.equal(ten.judge, null);
 
 // 検証：作り物のデータで、効くときだけ「効いた」になる
