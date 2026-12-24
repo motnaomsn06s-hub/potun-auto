@@ -8,7 +8,7 @@ import { MODEL } from './model.mjs';
 import { index, fourth, PARTS, showTime } from './form.mjs';
 import { boot, mean } from './stats.mjs';
 import { ladder, COLOR, INK, EDGE } from './waku.mjs';
-import { scope, gate, onPhoto, reading, word } from './scope.mjs';
+import { scope, gate, onPhoto, reading, core, word } from './scope.mjs';
 import { LOGO } from './logo.mjs';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav'), sheet = $('#sheet'), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -69,10 +69,10 @@ function two(v) {
 // 一覧の1番上。写真の計器がそのまま枠の提示になり、すぐ下にオッズ表が続く
 function lead1(v) {
   const on = v.state !== 'wait', f = on ? frameOf(v) : null, hs = field(v), x = on ? null : ix(v), at = w => hs.filter(h => h.waku === w).map(h => h.no).join('・');
-  const center = f ? `<g transform="translate(378 348) scale(.68) translate(-180 -184)">${reading(f.waku, f.gap, soft(v)).replace(/font-size="(1[45])"/g, 'font-size="24"').replace('x="138"', 'x="127"').replace('x="213"', 'x="223"').replace('y="245"', 'y="252"')}</g>` : clockFace(326, 62, 378)(v);
+  const center = f ? core(f.waku, f.gap, soft(v)) : clockFace(322, 66, 378)(v);
   return `<section class="nx"><a href="${link(v.id)}" aria-label="${v.venue}${v.no}R"><div class="ph0">${onPhoto(f ? { mark: f.waku, sub: subOf(v), soft: soft(v), center } : { label: on ? undefined : at, bright: true, center })}
   <div class="nt"><h1><small>${v.result ? '終わったレース' : '次のレース'}</small>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div></div></a>
-  ${on ? `<a href="${link(v.id)}">${board(v, 6)}${two(v)}</a>${v.risk?.length ? `<p class="rs">人気馬に注意　${v.risk.map(h => `${h.no}番（${h.rank}番人気）`).join('・')}</p>` : ''}` : `<p class="wt1">${ended(v) ? '発走前のオッズを記録できませんでした。' : `オッズ表と断層、候補枠は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, db[v.id], true)}${x ? `<div class="tp3"><p>指数の上位</p>${x.rows.slice(0, 3).map(h => `<div>${cloth(h.no, hs.find(e => e.no === h.no)?.waku || 1)}<b>${esc(h.name)}</b>${num(h.point)}</div>`).join('')}</div>` : ''}`}<a class="more" href="${link(v.id)}"><span>${on ? '全頭のオッズと枠の読みを見る' : '出馬表と指数を見る'}</span></a></section>`;
+  ${on ? `<a href="${link(v.id)}">${board(v, 6)}${two(v)}</a>${v.risk?.length ? `<p class="rs">人気馬に注意　${v.risk.map(h => `${h.no}番（${h.rank}番人気）`).join('・')}</p>` : ''}` : `<p class="wt1">${ended(v) ? '発走前のオッズを記録できませんでした。' : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, db[v.id], true)}${x ? `<div class="tp3"><p>指数の上位</p>${x.rows.slice(0, 3).map(h => `<div>${cloth(h.no, hs.find(e => e.no === h.no)?.waku || 1)}<b>${esc(h.name)}</b>${num(h.point)}</div>`).join('')}</div>` : ''}`}<a class="more" href="${link(v.id)}"><span>${on ? '全頭のオッズと枠の読みを見る' : '出馬表と指数を見る'}</span></a></section>`;
 }
 function row(v) {
   const f = frameOf(v), a = axisIn(v), on = v.state !== 'wait', o = { size: 74, mini: true, no: v.no };
@@ -178,7 +178,7 @@ function race(id) {
   const v = raceView(r, Date.now(), model()), on = v.state !== 'wait';
   if (isOff(v)) return `<header class="tp">${back}</header><p class="dash">${v.venue}${v.no}Rは${MIN_FIELD - 1}頭以下なので、表示していません。</p><a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
   return `<header class="tp">${back}<span>${RELOAD}</span></header><div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>
-  ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? '発走前のオッズを記録できませんでした。' : `オッズ表と断層、枠の提示、軸馬は<b class="n">${openAt(v)}</b>に出ます。<br>それまでは、展開と指数を見られます。`}</p>${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
+  ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? '発走前のオッズを記録できませんでした。' : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
 }
 
 // ---- 成績
