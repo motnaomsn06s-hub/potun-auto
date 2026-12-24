@@ -1,5 +1,7 @@
 // FRAME SCOPE の計算の試験  node test_frame.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { VENUES } from './frame/nar.mjs';
 import { faults, levelOf } from './frame/dansou.mjs';
 import { expectedFrames, winProbs, top3Probs, frameGaps, exactaProbs, runners } from './frame/frame.mjs';
 import { MODEL } from './frame/model.mjs';
@@ -50,4 +52,7 @@ for (const [power, want] of [[4, 'plus'], [0, 'none']]) {
   assert.equal(verdict(a, b, 'all'), want, `power ${power}: ${JSON.stringify([a.all, b.all])}`); assert.ok(TESTS.every(([k]) => a[k])); assert.equal(a.races, 400);
 }
 assert.ok(runners([{ no: 1, waku: 9, win: 2 }]).length === 0);
+// 対象は南関だけ。画面に中央の話を出さない
+assert.deepEqual(VENUES, ['浦和', '船橋', '大井', '川崎']);
+for (const f of ['app.mjs', 'view.mjs', 'verify.mjs', 'index.html']) assert.ok(!/中央|JRA/.test(readFileSync(new URL('./frame/' + f, import.meta.url), 'utf8')), f);
 console.log('FRAME SCOPE: すべて通過');

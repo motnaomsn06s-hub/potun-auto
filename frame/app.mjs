@@ -2,7 +2,6 @@ import { readZip, VENUES } from './nar.mjs';
 import { raceView, mergeInto, rowsFrom } from './view.mjs';
 import { MODEL } from './model.mjs';
 import { runReport, verdict, TESTS } from './verify.mjs';
-import { PRE } from './pre.mjs';
 
 const $ = s => document.querySelector(s), main = $('#main'), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const OFFICIAL = 'https://www.keiba.go.jp/KeibaWeb/TodayRaceInfo/TodayRaceInfoTop';
@@ -48,7 +47,7 @@ function frameCard(v) {
   const top = Math.max(...v.gaps.frames.flatMap(f => [f.expect, f.market])), bar = x => `<span class="bx"><i style="width:${Math.max(2, 100 * x / top).toFixed(1)}%"></i></span>`;
   return `<h2>枠のズレ</h2><section class="card">${v.gaps.frames.map(f => `<div class="fr ${f.sign === 'up' ? 'up' : f.sign === 'down' ? 'dn' : ''}">${wk(f.waku)}<div class="hn">${f.horses.map(n => n + '番').join('<br>')}</div><div class="two"><div>${bar(f.expect)}${pct(f.expect)}</div><div class="m">${bar(f.market)}${pct(f.market)}</div></div><div class="rt"><b>${f.ratio.toFixed(2)}倍</b>${f.sub ? '取消あり' : f.sign === 'up' ? '売れすぎ' : f.sign === 'down' ? '不人気' : 'ふつう'}</div></div>`).join('')}
   <div class="key"><span><i class="k1"></i>単勝から見た見込み</span><span><i class="k2"></i>枠連の実際の支持</span><span><i class="k3"></i>売れすぎの枠</span></div></section>
-  <p class="note">2着以内にその枠が入る見込みと、枠連の売れ方を比べています。同じ枠に2頭いるときは、どちらの馬が買われているかまでは分かりません。取消馬のいる枠は、票が残るので判定しません。</p>`;
+  <p class="note">2着以内にその枠が入る見込みと、枠連の売れ方を比べています。同じ枠に2頭いるときは、どちらの馬が買われているかまでは分かりません。取消馬のいる枠は、票が残るので判定しません。${report?.model ? '' : '「ふつう」の基準は仮の値で、南関の過去レースで決め直します。'}</p>`;
 }
 function oddsTable(v) {
   return `<h2>単勝の断層</h2>${v.rough ? `<section class="card rough"><span class="pt ${v.rough.key}">${v.rough.label}</span><p>7番人気までの断層が${v.rough.count}本。荒れ具合の目安で、馬を選ぶ印ではありません。</p></section>` : ''}
@@ -77,9 +76,8 @@ function rough(p) { return `<table class="stat"><thead><tr><th>7番人気まで�
 function check() {
   const R = report?.a ? report : null;
   return `<h1>検証</h1><p class="note">前半で見つかり、後半でも同じ向きに出たものだけを「効いた」とします。「効いた」が出るまで、買いの印は出しません。効き目は0なら効果なしで、幅が0をまたぐものは確かでないとします。</p>
-  <h2>南関（浦和・船橋・大井・川崎）</h2><section class="card">${R ? `<p class="note">${R.a.from} 〜 ${R.b.to}　${R.a.races + R.b.races}レース　確定オッズ</p>${tests(R)}` : `<div class="tst"><div class="q"><span>まだ0レースです</span><span class="vd wait">検証中</span></div><p>公式の月ごとのファイル（2026年3月以降）で計算すると、ここに結果が出ます。</p></div>`}</section>${R ? `<h2>断層と荒れ具合（南関）</h2><section class="card">${rough(R)}<p class="note">前半 → 後半の割合です。</p></section>` : ''}
-  ${SERVER ? `<p class="note">買える時点（発走2分前まで）の記録と結果がそろったレース：${info.recorded ?? 0}（確かめる目安は200レース）。</p>` : `<label class="pick alt">月ごとのZIPを選んで検証する<input type="file" id="month" accept=".zip,application/zip" multiple></label><p class="note">同じ月の「レース情報」と「オッズ情報」を両方選んでください。ファイルはこの端末の中だけで計算し、どこにも送りません。</p><p class="prog" id="prog" role="status"></p>`}
-  <details><summary class="note">参考：中央競馬での予備確認（${PRE.a.races + PRE.b.races}レース・発走2分前）</summary><section class="card">${tests(PRE)}${rough(PRE)}<p class="note">計算の点検に使ったもので、南関の成績ではありません。</p></section></details>`;
+  <h2>南関（浦和・船橋・大井・川崎）</h2><section class="card">${R ? `<p class="note">${R.a.from} 〜 ${R.b.to}　${R.a.races + R.b.races}レース　確定オッズ</p>${tests(R)}` : `<p class="note">まだ0レースです。公式の月ごとのファイル（2026年3月以降）で計算すると、ここに結果が出ます。確かめるのは次の${TESTS.length}つです。</p>${TESTS.map(([, l]) => `<div class="tst"><div class="q"><span>${l}</span><span class="vd wait">検証中</span></div></div>`).join('')}`}</section>${R ? `<h2>断層と荒れ具合（南関）</h2><section class="card">${rough(R)}<p class="note">前半 → 後半の割合です。</p></section>` : ''}
+  ${SERVER ? `<p class="note">買える時点（発走2分前まで）の記録と結果がそろったレース：${info.recorded ?? 0}（確かめる目安は200レース）。</p>` : `<label class="pick alt">月ごとのZIPを選んで検証する<input type="file" id="month" accept=".zip,application/zip" multiple></label><p class="note">同じ月の「レース情報」と「オッズ情報」を両方選んでください。ファイルはこの端末の中だけで計算し、どこにも送りません。</p><p class="prog" id="prog" role="status"></p>`}`;
 }
 function filePanel() {
   return `<section class="card"><ol class="steps"><li><a class="lnk" href="${OFFICIAL}" target="_blank" rel="noopener">地方競馬公式の「本日のレース情報」</a>を開く</li><li>ページの一番下で「レース情報」と「オッズ情報」を押して保存する</li><li>下のボタンで、保存した2つのZIPを選ぶ</li></ol><label class="pick">保存したZIPを選ぶ<input type="file" id="today" accept=".zip,application/zip" multiple></label><p class="prog" id="prog" role="status"></p></section><p class="note">当日のオッズは約2分ごとに変わります。新しいオッズを見るときは「オッズ情報」だけを保存し直して、もう一度選んでください。公式は2分に1回までの利用を求めています。</p>`;

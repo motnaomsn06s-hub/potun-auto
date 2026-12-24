@@ -17,7 +17,7 @@ DBは `frame_races` `frame_odds` `frame_state` の3つの表を足すだけ。�
 - 前半（2026年3〜9月）で見つかり、後半（10月以降）でも同じ向きで、95%の幅が0をまたがないものだけを「効いた」とする。係数は前半のオッズ同士の対応だけで作り、着順は使わない
 - 調べるのは `frame/verify.mjs` の `TESTS` の8つだけ。8つ試すので、1つだけの合格は弱い証拠として扱う
 - GitHub の Actions → `frame-verify` を手動で動かすと、公式の月次ZIPを1回ずつ（間を2分以上あけて）取り、結果を `frame-report` ブランチに置く。画面の「検証」に出る
-- 中央競馬595レース（2026年10〜12月・発走2分前）での予備確認では、どれも確かな効き目はなかった。断層の本数だけは荒れ具合と同じ向きだった（4番人気以下が2頭以上：3本以上 26%→36%、2本 51%→52%、0〜1本 61%→58%）
+- 「ふつうのばらつき」の初期値は仮の値（`frame/model.mjs`）。frame-verify が南関の前半のオッズで決め直す
 
 ## テスト
 `python -m unittest test_frame_feed test_frame_pg`、`node test_frame.mjs`。サーバーなしで公式ZIPを自分で選んで使う1枚版は `node frame/scripts/build-single.mjs 出力先.html`。

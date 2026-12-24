@@ -1580,7 +1580,7 @@ def due(capture=True,maintenance=True,async_capture=False):
 
 # FRAME SCOPE（南関専用）がトップ画面。以前の地方版は /potun にそのまま残す。
 FRAME=Frame(con)
-FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","pre.mjs")}|{"app.css":"text/css"}
+FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs")}|{"app.css":"text/css"}
 @app.route("/")
 def home():
  r=send_from_directory(os.path.join(app.root_path,"frame"),"index.html",max_age=0);r.headers["Cache-Control"]="no-cache";return r
