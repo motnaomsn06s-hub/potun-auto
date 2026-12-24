@@ -47,7 +47,7 @@ export function index(r, history, model = FORM) {
 export function fourth(r, history) {
   const fs = features(r, history), k = fs.filter(f => f.last != null).length; if (fs.length < 5 || k < Math.max(4, fs.length * .5)) return null;
   const horses = fs.map(f => ({ no: f.no, at: f.last == null ? .5 : .75 * f.last + .25 * (f.start ?? f.last), known: f.last != null, front: f.start != null && f.start <= .15 })), front = horses.filter(h => h.front).length;
-  return { horses: horses.sort((a, b) => a.at - b.at || a.no - b.no), known: k, n: fs.length, front, pace: front >= 3 ? 'H' : front ? 'M' : 'S' };
+  return { horses: horses.sort((a, b) => a.at - b.at || a.no - b.no), known: k, n: fs.length, front, pace: fs.filter(f => f.start != null).length < fs.length * .5 ? null : front >= 3 ? 'H' : front ? 'M' : 'S' };
 }
 // ---- 係数決めと検証（着順を使うのは前半だけ）
 export function collect(races) {                                 // 日付順にたどり、その日より前の走りだけで材料を作る
