@@ -70,6 +70,17 @@ class FixAndScore(T.Store):
         self.files["odds"] = T.odds_zip(scale=.3); self.files["race"] = T.race_zip(done=True); self.run_until(T.T(21, 0)); self.assertEqual(self.f.day()["races"]["20261221-大井-11"]["call"], a)      # 発走後の動きでは変わらない
         s = self.f.score(); self.assertEqual((len(s["rows"]), s["wait"]), (1, 0)); x = s["rows"][0]; pay = {2: 140, 1: 110, 9: 210}; self.assertEqual((x["pick"], x["yen"], x["hit"]), (a["pick"], pay.get(a["pick"], 0), int(a["pick"] in pay))); self.assertEqual([r["hit"] for r in x["risk"]], [int(n in pay) for n in a["risk"]]); self.assertEqual(x["frame"], int(a["waku"] in (1, 2)))
 
+    def test_only_fields_of_eleven_or_more(self):
+        r = random.Random(5); n = 0
+        for x in (case(r) for _ in range(200)):
+            k = sum(o is not None for o in x["odds"]["win"].values()); a = C.axis(x["race"], x["odds"], {"axis": {"w": W}}); n += k < 11
+            if k < 11: self.assertIsNone(a); self.assertIsNone(C.judge(x["race"], x["odds"]))
+        self.assertGreater(n, 10)
+        self.files = {"race": T.race_zip(), "odds": T.odds_zip(), "month:2026-12": OSError("x")}; self.run_until(T.T(20, 8)); self.files["race"] = T.race_zip(done=True); self.run_until(T.T(21, 0)); self.assertEqual(len(self.f.score()["rows"]), 1)
+        rid = "20261221-大井-11"; c = self.f.con(); p = json.loads(c.execute("SELECT payload FROM frame_races WHERE race_id=%s", (rid,)).fetchone()["payload"])
+        for k in ("11", "12"): p["entries"][k]["out"] = "競走除外"                     # 固定のあとに2頭減って10頭になった
+        c.execute("UPDATE frame_races SET payload=%s WHERE race_id=%s", (json.dumps(p), rid)); c.commit(); c.close(); s = self.f.score(); self.assertEqual((s["rows"], s["axes"], s["wait"]), ([], [], 0)); self.assertIsNotNone(self.f.day()["races"][rid]["call"])
+
     def test_no_call_after_the_start(self):
         self.files = {"race": T.race_zip(), "odds": T.odds_zip(), "month:2026-12": OSError("x")}; self.run_until(T.T(20, 6)); self.now = T.T(20, 11); self.run_until(T.T(20, 20)); self.assertIsNone(self.f.day()["races"]["20261221-大井-11"]["call"])
 

@@ -13,13 +13,26 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+  actions: write      # 次の当番を自分で起動するためだけに使う
 jobs:
   keepalive:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 358
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
       - name: Keep service awake and audit captures
         run: python3 -u scripts/keepalive.py
+      # GitHub の定時起動は数時間遅れたり抜けたりする（12/24 は 17:44〜18:56 が空いた）。
+      # 1回の上限（約5時間45分）で終わる前に次の当番を自分で起動し、22時まで切れ目なくつなぐ。
+      - name: Hand over to the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED: ${{ job.status != 'success' }}
+        run: |
+          h=$(TZ=Asia/Tokyo date +%-H)
+          if [ "$h" -lt 8 ] || [ "$h" -ge 22 ]; then echo "outside race hours"; exit 0; fi
+          if [ "$FAILED" = true ]; then sleep 300; fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/keepalive.yml/dispatches" -f ref=main

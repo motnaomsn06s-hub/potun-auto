@@ -1,4 +1,5 @@
 import threading
+import importlib.util
 import unittest
 from unittest.mock import Mock, patch
 from test_reliability import load_app_without_database
@@ -31,5 +32,11 @@ class SchedulerTests(unittest.TestCase):
   ns=load_app_without_database();due=Mock(return_value=[]);maintenance=Mock();lock=Mock()
   with patch.dict(ns,due=due,_start_maintenance=maintenance,_tick_lock=lock):ns['_run_due']()
   due.assert_called_once_with(maintenance=False,async_capture=True);maintenance.assert_called_once();lock.release.assert_called_once()
+
+ def test_night_runs_of_keepalive_wait_for_race_hours(self):
+  from datetime import datetime
+  spec=importlib.util.spec_from_file_location('keepalive','scripts/keepalive.py');k=importlib.util.module_from_spec(spec);spec.loader.exec_module(k)
+  at=lambda h,m:k.wait_for_start(datetime(2026,12,26,h,m,tzinfo=k.JST))
+  self.assertEqual((at(8,0),at(21,59),at(22,0),at(1,59)),(0,0,None,None));self.assertEqual(at(7,30),1800);self.assertIsNotNone(at(2,47))
 
 if __name__=='__main__':unittest.main()

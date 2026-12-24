@@ -23,6 +23,16 @@ PING_EVERY = 60                 # seconds; Render sleeps after 15 min idle
 REPORT_EVERY = 600              # seconds
 MAX_RUN = int(os.environ.get("KEEPALIVE_MAX_SECONDS", str(5 * 3600 + 45 * 60)))
 FAIL_FAST_AFTER = 5             # consecutive failed pings (~5 min down) -> fail the job now
+
+
+def wait_for_start(now):
+    """Seconds to wait before race hours. GitHub drops most scheduled triggers, so a run that lands at night
+    is kept until 08:00 when it can still reach it; None means this run cannot help today's meeting."""
+    if START_H <= now.hour < END_H: return 0
+    left = (now.replace(hour=START_H, minute=0, second=0, microsecond=0) - now).total_seconds()
+    return left if 0 < left <= MAX_RUN - 600 else None
+
+
 SCHEDULER_CAUSES = ("SCHEDULER_NOT_RUNNING", "NOT_ATTEMPTED")
 
 
@@ -60,9 +70,13 @@ def main():
     once = "--once" in sys.argv
     began = time.time()
     now = datetime.now(JST)
-    if not once and not (START_H <= now.hour < END_H):
+    hold = 0 if once else wait_for_start(now)
+    if hold is None:
         print(f"outside race hours ({now:%H:%M} JST); nothing to do")
         return 0
+    if hold:
+        print(f"waiting for {START_H}:00 JST ({hold / 60:.0f} min)", flush=True)
+        time.sleep(hold); now = datetime.now(JST)
     end_today = now.replace(hour=END_H, minute=0, second=0, microsecond=0)
     seen, scheduler_misses = set(), []
     fails = worst = 0
