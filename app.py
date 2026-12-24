@@ -1592,7 +1592,7 @@ def frame_asset(name):
  r=send_from_directory(os.path.join(app.root_path,"frame"),name,mimetype=FRAME_FILES[name],max_age=0);r.headers["Cache-Control"]="no-cache";return r
 @app.route("/api/frame/day")
 def frame_day():
- try:return jsonify(FRAME.day(request.args.get("date")))
+ try:return jsonify(version=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],**FRAME.day(request.args.get("date")))
  except Exception as e:return jsonify(ok=False,error=f"{type(e).__name__}: {str(e)[:200]}"),503
 @app.route("/api/frame/report")
 def frame_report_api():return jsonify(ok=True,report=frame_report())

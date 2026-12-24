@@ -1,0 +1,17 @@
+# main に入ったあと、公開中のアプリが新しい版に切り替わったかを確かめる（読むだけ）。
+name: frame-check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - run: python3 -u scripts/frame_check.py "$GITHUB_SHA"
