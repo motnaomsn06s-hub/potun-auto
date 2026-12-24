@@ -1,0 +1,30 @@
+# 南関の過去レースで「枠のズレ」と「断層」が効くかを確かめる（手動で起動したときだけ動く）。
+# 結果は frame-report ブランチの report.json。main は変えないので、Render の再公開は起きない。
+name: frame-verify
+on:
+  workflow_dispatch:
+concurrency:
+  group: frame-verify
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node frame/scripts/verify-monthly.mjs "$RUNNER_TEMP/report.json"
+      - name: Save report
+        run: |
+          set -e
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan frame-report
+          git rm -rfq .
+          cp "$RUNNER_TEMP/report.json" report.json
+          git add report.json
+          git commit -qm "南関の検証結果"
+          git push -f origin frame-report

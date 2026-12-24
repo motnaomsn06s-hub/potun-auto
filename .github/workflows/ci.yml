@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          python -m unittest -v test_reliability test_scheduler test_race3d test_capture_health test_results_parser test_auto_schedule_roi test_favorite_audit test_signal_eval test_pg_integration > test-output.txt 2>&1
+          python -m unittest -v test_reliability test_scheduler test_race3d test_capture_health test_results_parser test_auto_schedule_roi test_favorite_audit test_signal_eval test_frame_feed test_frame_pg test_pg_integration > test-output.txt 2>&1
           code=$?
           cat test-output.txt
           # Surface failures as annotations so they are readable without downloading logs.
@@ -51,3 +51,5 @@ jobs:
           node-version: '22'
       - name: UI regression test
         run: node test_ui.cjs
+      - name: FRAME SCOPE
+        run: node test_frame.mjs

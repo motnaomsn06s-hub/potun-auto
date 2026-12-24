@@ -1,0 +1,53 @@
+// FRAME SCOPE の計算の試験  node test_frame.mjs
+import assert from 'node:assert/strict';
+import { faults, levelOf } from './frame/dansou.mjs';
+import { expectedFrames, winProbs, top3Probs, frameGaps, exactaProbs, runners } from './frame/frame.mjs';
+import { MODEL } from './frame/model.mjs';
+import { raceView, pickSnap } from './frame/view.mjs';
+import { rowsOf, fitModel, verify, verdict, TESTS } from './frame/verify.mjs';
+const close = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`), sum = a => a.reduce((s, x) => s + x, 0);
+
+// 断層：1.5倍ちょうど・2倍付近で線が抜けない（3.3÷2.2 は小数の誤差で 1.4999… になる）
+assert.equal(levelOf(3.3, 2.2), 'blue'); assert.ok(3.3 / 2.2 < 1.5);
+for (let a = 10; a <= 400; a++) { assert.equal(levelOf(a * 1.5 / 10, a / 10) != null, Math.round(a * 1.5) * 10 >= a * 15); }
+assert.equal(levelOf(3.9, 2.0), 'red'); assert.equal(levelOf(3.8, 2.0), 'blue'); assert.equal(levelOf(2.9, 2.0), null);
+const H = [[1, 1, 2.2], [2, 2, 3.3], [3, 3, 9.9], [4, 4, 14.8], [5, 5, 6.0], [6, 5, 40.1], [7, 6, 12.0], [8, 6, 55.0], [9, 7, 7.1], [10, 7, 88.2], [11, 8, 21.0], [12, 8, 130.4]].map(([no, waku, win]) => ({ no, waku, win }));
+const f = faults(H); assert.deepEqual(f.horses.map(h => h.no), [1, 2, 5, 9, 3, 7, 4, 11, 6, 8, 10, 12]);
+assert.deepEqual(f.lines.map(l => [l.after, l.level]), [[1, 'blue'], [2, 'blue'], [8, 'blue'], [10, 'blue']]); assert.equal(f.top, 2); assert.equal(f.groups, 5);
+
+// 確率：合計が合う
+const p = winProbs(H); close(sum(p), 1); close(sum(exactaProbs(p, .65).flat()), 1); close(sum(top3Probs(p, .76, .65)), 3, 1e-6);
+const e = expectedFrames(H, .65); close(sum(Object.values(e.pairs)), 1); assert.ok(!('1-1' in e.pairs) && '5-5' in e.pairs);
+// 単勝どおりに売れた枠連ならズレなし。1枠だけ多く売れると、その枠だけに印が付く
+const bias = { ...MODEL, bias: [0, 0, 0, 0, 0] }, fair = Object.fromEntries(Object.entries(e.pairs).map(([k, v]) => [k, .75 / v]));
+let g = frameGaps(H, fair, bias); assert.ok(g.ok); g.frames.forEach(x => { close(x.ratio, 1, 1e-6); assert.equal(x.sign, null); });
+const hot = Object.fromEntries(Object.entries(fair).map(([k, o]) => [k, k.split('-').includes('7') ? o / 1.6 : o])); g = frameGaps(H, hot, bias);
+assert.deepEqual(g.frames.filter(x => x.sign === 'up').map(x => x.waku), [7]); assert.deepEqual(g.frames.find(x => x.waku === 7).horses, [9, 10]);
+// 発売なし・取得途中・取消馬のいる枠は判定しない
+assert.equal(frameGaps(H, {}, bias).reason, 'noboard'); assert.equal(frameGaps(H, Object.fromEntries(Object.entries(fair).slice(0, 9)), bias).reason, 'partial');
+g = frameGaps([...H.filter(h => h.no !== 10), { no: 10, waku: 7, win: null, scratched: true }], hot, bias); assert.ok(g.frames.find(x => x.waku === 7).sub); assert.equal(g.frames.find(x => x.waku === 7).sign, null);
+
+// 判定に使うのは発走2分前まで
+const post = Date.parse('2026-12-21T20:10:00+09:00'), odds = k => ({ win: Object.fromEntries(H.map(h => [h.no, h.no === 9 ? h.win * k : h.win])), place: {}, waku: fair });
+const r = { id: 'x', venue: '大井', date: '2026-12-21', no: 11, post: '20:10', entries: Object.fromEntries(H.map(h => [h.no, { no: h.no, waku: h.waku, name: '馬' + h.no, jockey: '' }])), snaps: [[15, 1], [5, .9], [2, .8], [1, .5], [-10, .4]].map(([m, k]) => ({ at: post - m * 6e4, odds: odds(k) })) };
+assert.equal(pickSnap(r).at, post - 12e4); assert.equal(pickSnap(r).late, false); assert.equal(pickSnap({ ...r, snaps: r.snaps.slice(3) }).late, true);
+const v = raceView(r); assert.equal(v.state, 'ok'); assert.equal(v.axis.no, 1); assert.equal(v.horses.find(h => h.no === 9).move, 'down'); assert.equal(v.places, 3);
+assert.equal(raceView({ ...r, snaps: [] }).state, 'wait'); assert.equal(raceView({ ...r, entries: {} }).state, 'noentry');
+
+// 検証：作り物のデータで、効くときだけ「効いた」になる
+let seed = 11; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, gauss = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(6.2832 * rnd());
+function make(n, power, day) {
+  return Array.from({ length: n }, (_, i) => {
+    const waku = [1, 2, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8], s = waku.map(() => gauss() * .9), x = waku.map(() => gauss() * .15), q = s.map(a => Math.exp(a)), Q = sum(q);
+    const hs = waku.map((w, j) => ({ no: j + 1, waku: w, win: Math.max(1.1, Math.round(10 * .8 * Q / q[j]) / 10) })), ex = expectedFrames(hs, .65).pairs, board = {};
+    for (const k in ex) board[k] = Math.max(1, Math.round(10 * .75 / (ex[k] * Math.exp(sum(k.split('-').map(Number).map(w => x[w])) * 1))) / 10);
+    const left = hs.map(h => ({ h, w: Math.exp(s[h.no - 1] + power * x[h.waku]) })), order = []; while (order.length < 3) { let t = rnd() * sum(left.map(a => a.w)), k = 0; while ((t -= left[k].w) > 0 && k < left.length - 1) k++; order.push(left.splice(k, 1)[0].h); }
+    order.forEach((h, j) => { h.place = j + 1; }); return { id: day + i, date: day, horses: hs, waku: board, pay: Object.fromEntries(order.map(h => [h.no, Math.max(100, Math.round(h.win * 25))])) };
+  });
+}
+for (const [power, want] of [[4, 'plus'], [0, 'none']]) {
+  const A = make(400, power, '2026-05-01'), B = make(300, power, '2026-11-01'), m = fitModel(A, '試験'), a = verify(rowsOf(A, m)), b = verify(rowsOf(B, m));
+  assert.equal(verdict(a, b, 'all'), want, `power ${power}: ${JSON.stringify([a.all, b.all])}`); assert.ok(TESTS.every(([k]) => a[k])); assert.equal(a.races, 400);
+}
+assert.ok(runners([{ no: 1, waku: 9, win: 2 }]).length === 0);
+console.log('FRAME SCOPE: すべて通過');

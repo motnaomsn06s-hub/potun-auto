@@ -10,6 +10,7 @@ import threading,random
 import roi as roi_eval
 import favorite_audit
 import signal_eval
+from frame_feed import Frame,report as frame_report
 from nar_pages import (parse_venue_days,parse_race_list,parse_payouts,parse_win_place,parse_today_grid,
                        cancelled_races,stored_baba,VENUE_NAMES)
 
@@ -1577,8 +1578,37 @@ def due(capture=True,maintenance=True,async_capture=False):
   _write_capture_log(logs)
  return ev
 
+# FRAME SCOPE（南関専用）がトップ画面。以前の地方版は /potun にそのまま残す。
+FRAME=Frame(con)
+FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","pre.mjs")}|{"app.css":"text/css"}
 @app.route("/")
-def home():return send_from_directory(".","index.html")
+def home():
+ r=send_from_directory(os.path.join(app.root_path,"frame"),"index.html",max_age=0);r.headers["Cache-Control"]="no-cache";return r
+@app.route("/potun")
+def potun_home():return send_from_directory(".","index.html")
+@app.route("/frame/<name>")
+def frame_asset(name):
+ if name not in FRAME_FILES:return jsonify(ok=False,error="not found"),404
+ r=send_from_directory(os.path.join(app.root_path,"frame"),name,mimetype=FRAME_FILES[name],max_age=0);r.headers["Cache-Control"]="no-cache";return r
+@app.route("/api/frame/day")
+def frame_day():
+ try:return jsonify(FRAME.day(request.args.get("date")))
+ except Exception as e:return jsonify(ok=False,error=f"{type(e).__name__}: {str(e)[:200]}"),503
+@app.route("/api/frame/report")
+def frame_report_api():return jsonify(ok=True,report=frame_report())
+_frame_guard=threading.Lock()
+def _frame_tick():
+ """公式ファイルの確認（別スレッド・1つだけ）。以前からのオッズ取得を待たせない。"""
+ if not _frame_guard.acquire(blocking=False):return
+ def run():
+  try:
+   out=_leased_work("frame",FRAME.step)
+   if out:_write_capture_log([(datetime.now(JST).isoformat(),None,None,"FRAME",str(out)[:500],None,os.getpid())])
+  except Exception as exc:
+   try:_write_capture_log([(datetime.now(JST).isoformat(),None,None,"ERR_FRAME",f"{type(exc).__name__}: {exc}"[:500],None,os.getpid())])
+   except Exception:pass
+  finally:_frame_guard.release()
+ threading.Thread(target=run,daemon=True,name="frame-scope").start()
 @app.route("/apple-touch-icon.png")
 def apple_touch_icon():
  return send_from_directory(app.root_path,"apple-touch-icon.png",mimetype="image/png",max_age=0)
@@ -1836,6 +1866,7 @@ def _auto_loop():
   now=datetime.now(JST);_loop_state["beat"]=now.isoformat()
   try:_start_tick("loop")
   except Exception as e:_tick_state.update(error=str(e))
+  _frame_tick()
   if first or last_beat_log is None or (now-last_beat_log).total_seconds()>=BEAT_LOG_SECONDS:
    try:
     _record_heartbeat(now,first=first);last_beat_log=now;first=False
