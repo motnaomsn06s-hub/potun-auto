@@ -9,6 +9,7 @@ import { index, fourth, PARTS, showTime } from './form.mjs';
 import { boot, mean } from './stats.mjs';
 import { ladder, COLOR, INK, EDGE } from './waku.mjs';
 import { scope, gate, onPhoto, reading, core, word } from './scope.mjs';
+import { flow } from './flow.mjs';
 import { LOGO } from './logo.mjs';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav'), sheet = $('#sheet'), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -68,11 +69,11 @@ function two(v) {
 }
 // 一覧の1番上。写真の計器がそのまま枠の提示になり、すぐ下にオッズ表が続く
 function lead1(v) {
-  const on = v.state !== 'wait', f = on ? frameOf(v) : null, hs = field(v), x = on ? null : ix(v), at = w => hs.filter(h => h.waku === w).map(h => h.no).join('・');
+  const on = v.state !== 'wait', f = on ? frameOf(v) : null, hs = field(v), at = w => hs.filter(h => h.waku === w).map(h => h.no).join('・');
   const center = f ? core(f.waku, f.gap, soft(v)) : clockFace(322, 66, 378)(v);
   return `<section class="nx"><a href="${link(v.id)}" aria-label="${v.venue}${v.no}R"><div class="ph0">${onPhoto(f ? { mark: f.waku, sub: subOf(v), soft: soft(v), center } : { label: on ? undefined : at, bright: true, center })}
   <div class="nt"><h1><small>次のレース${on ? `${rough(v.shape.stars)}${v.shape.label}` : ''}</small>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div></div></a>
-  ${on ? `<a href="${link(v.id)}">${board(v, 6)}${two(v)}</a>${v.risk?.length ? `<p class="rs">人気馬に注意　${v.risk.map(h => `${h.no}番（${h.rank}番人気）`).join('・')}</p>` : ''}` : `<p class="wt1">${ended(v) ? '発走前のオッズを記録できませんでした。' : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, db[v.id], true)}${x ? `<div class="tp3"><p>指数の上位</p>${x.rows.slice(0, 3).map(h => `<div>${cloth(h.no, hs.find(e => e.no === h.no)?.waku || 1)}<b>${esc(h.name)}</b>${num(h.point)}</div>`).join('')}</div>` : ''}`}<a class="more" href="${link(v.id)}"><span>${on ? '全頭のオッズと枠の読みを見る' : '出馬表と指数を見る'}</span></a></section>`;
+  ${on ? `<a href="${link(v.id)}">${board(v, 6)}${two(v)}</a>${v.risk?.length ? `<p class="rs">人気馬に注意　${v.risk.map(h => `${h.no}番（${h.rank}番人気）`).join('・')}</p>` : ''}` : `<p class="wt1">${ended(v) ? '発走前のオッズを記録できませんでした。' : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, db[v.id], true)}`}<a class="more" href="${link(v.id)}"><span>${on ? '全頭のオッズと枠の読みを見る' : '出馬表と指数を見る'}</span></a></section>`;
 }
 function row(v) {
   const f = frameOf(v), a = axisIn(v), on = v.state !== 'wait', o = { size: 74, mini: true, no: v.no };
@@ -147,12 +148,8 @@ const KEYS = '<p class="ax-k"><span><i class="p"></i>3着内率</span><span><i c
 const past = v => form[v.id]?.runs, noForm = v => form[v.id] === undefined ? '読み込み中' : form[v.id] && form[v.id].months < 3 ? '近走を取り込み中です' : '近走の材料が足りません';
 function flowCard(v, r, brief) {
   const x = past(v) ? fourth(r, past(v)) : null; if (!x) return brief ? '' : wait('展開予測（4コーナー）', noForm(v) + (v.corner ? `。実際は ${esc(v.corner)}` : ''));
-  // 長方形の馬場：上が内ラチ、左が進行方向。横は近走から予測した前後、縦の段は重なりをよけるため馬番の内から順に置く
-  const by = new Map(Object.values(r.entries).map(h => [h.no, h])), n = x.horses.length, lo = x.horses[0].at, hi = Math.max(lo + .15, x.horses.at(-1).at), cd = v.judge?.main.waku, chk = report?.next?.corner?.b, W = 358, GAP = 49, ROW = 50, lanes = [];
-  const pts = x.horses.map((h, i) => ({ h: by.get(h.no), known: h.known, x: 30 + (W - 60) * (.5 * (h.at - lo) / (hi - lo) + .5 * i / (n - 1)) })).sort((a, b) => a.h.no - b.h.no);
-  for (const p of pts) { let l = 0; while (lanes[l]?.some(q => Math.abs(q - p.x) < GAP)) l++; (lanes[l] ||= []).push(p.x); p.y = 52 + l * ROW; }
-  const H = 40 + lanes.length * ROW + 8, t = (a, y, s, z, w, c, m = 'middle', f = 'Zen Kaku Gothic New') => `<text x="${a}" y="${y}" text-anchor="${m}" font-family="${f}" font-size="${z}" font-weight="${w}" fill="${c}">${s}</text>`;
-  return sec('展開予測（4コーナー）', brief ? '近走からの予測' : 'ペース <b class="n">―</b>', `<svg class="tk" viewBox="0 0 ${W} ${H}" role="img" aria-label="前から予測した並び：${x.horses.map(h => h.no).join('、')}"><defs><linearGradient id="dirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A3020"/><stop offset="1" stop-color="#231D13"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#dirt)"/><rect width="${W}" height="7" fill="#8C7448"/><rect y="7" width="${W}" height="1.5" fill="#F2EBDD" fill-opacity=".55"/>${lanes.slice(1).map((_, i) => `<path d="M0 ${27 + (i + 1) * ROW + 5}H${W}" stroke="#F2EBDD" stroke-opacity=".05"/>`).join('')}${t(12, 26, '← 進行方向', 11, 700, '#CFC6B4', 'start')}${t(W - 12, 26, '内ラチ', 11, 500, DIM, 'end')}${pts.map(p => { const on = p.h.waku === cd, k = p.known; return `<g>${on ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y}" r="17" fill="none" stroke="#F6E4B8" stroke-width="2"/>` : ''}<circle cx="${p.x.toFixed(1)}" cy="${p.y}" r="13.5" fill="${COLOR[p.h.waku]}" fill-opacity="${k ? 1 : .35}" stroke="${on ? '#231D13' : EDGE[p.h.waku]}" stroke-opacity="${k ? 1 : .5}" stroke-width="1.2"/>${t(p.x.toFixed(1), p.y + 6.2, p.h.no, 18, 800, k ? INK[p.h.waku] : '#CFC6B4', 'middle', 'Barlow Condensed')}${t(p.x.toFixed(1), p.y + (on ? 29 : 27), esc([...p.h.name].slice(0, 4).join('')), 11, 700, !k ? '#8C8068' : on ? '#F6E4B8' : '#DDD3BF')}</g>`; }).join('')}</svg>${v.corner ? `<p class="real"><span>実際</span><b class="n">${esc(v.corner)}</b></p>` : ''}${brief ? '' : `<p class="note">横の位置は、南関での近5走のコーナー位置からの予測です。上下の段は馬番の内から順に置いたもので、内外の予測ではありません。${x.known < n ? `薄い${n - x.known}頭は南関の近走がありません。` : ''}${chk?.n ? `過去${chk.n}レースで、実際の順番との一致度は${chk.rho.toFixed(2)}でした（1で完全一致、0で無関係）。` : ''}ペース（H・M・S）は、過去のレースで当たると確かめられるまで空けています。</p>`}`);
+  const by = new Map(Object.values(r.entries).map(h => [h.no, h])), q = ix(v), chk = report?.next?.corner?.b;
+  return sec('展開予測（4コーナー）', '← 進行方向', `${flow(x.horses, no => by.get(no), q?.rows, { axis: axisIn(v)?.no, pick: frameOf(v)?.no })}${v.corner ? `<p class="real"><span>実際</span><b class="n">${esc(v.corner)}</b></p>` : ''}<p class="note">${q ? '上にいる大きい馬ほど指数が高く、' : ''}左にいるほど前です。どちらも近走からの計算で、勝ち負けの判定ではありません。</p>${brief ? '' : `<details class="fd"><summary>図の決め方</summary><p class="note">左右は、南関での近5走のコーナー位置からの予測です。先頭と最後方の馬の間を4つに区切っています。${chk?.n ? `過去${chk.n}レースで、実際の順番との一致度は${chk.rho.toFixed(2)}でした（1で完全一致、0で無関係）。` : ''}${q ? `指数は${PARTS.filter((_, k) => report.next.form.w[k] > 0).join('・')}から計算し、オッズは使っていません。` : ''}内外の位置とペースは、当たると確かめられていないので出していません。</p></details>`}`);
 }
 function chart(series, t, fmt) {
   const pts = series.flatMap(s => s.p), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), X = x => 6 + 280 * (x - x0) / (x1 - x0 || 1), Y = y => 16 + 92 * (1 - (y - y0) / (y1 - y0 || 1)), tx = (x, y, a, c, s, w = 500, f = 'Barlow Condensed', z = 17) => `<text x="${x}" y="${y}" text-anchor="${a}" font-family="${f}" font-size="${z}" font-weight="${w}" fill="${c}">${s}</text>`;
