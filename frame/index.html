@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#100E0A">
+<meta name="theme-color" content="#0A0908">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="SCOPE FRAME">
@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/frame/v-0/app.css">
 <link rel="modulepreload" href="/frame/v-0/view.mjs">
 <link rel="modulepreload" href="/frame/v-0/waku.mjs">
+<link rel="modulepreload" href="/frame/v-0/scope.mjs">
 <link rel="modulepreload" href="/frame/v-0/logo.mjs">
 <link rel="modulepreload" href="/frame/v-0/axis.mjs">
 <link rel="modulepreload" href="/frame/v-0/rules.mjs">
@@ -28,7 +29,9 @@
 <link rel="modulepreload" href="/frame/v-0/form.mjs">
 </head>
 <body>
+<div id="sky" aria-hidden="true"></div>
 <main id="main"></main>
+<nav id="nav" aria-label="画面の切り替え"></nav>
 <div id="sheet" hidden></div>
 <script type="module" src="/frame/v-0/app.mjs"></script>
 </body>
