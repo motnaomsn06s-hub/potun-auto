@@ -185,6 +185,11 @@ class Store(unittest.TestCase):
         with self.assertRaises(RuntimeError): k.get("b", 20, 150, bad)
         self.assertEqual(k.get("b", 20, 150, make), 4)
 
+    def test_days_before_the_start_are_hidden_but_kept(self):
+        self.f.init(); self.f.save(F.read_zip(race_zip(day="20261220", done=True)), self.now); self.f.save(F.read_zip(race_zip(done=True)), self.now); self.assertEqual(self.f.day()["dates"], ["2026-12-21", "2026-12-20"])
+        f = F.Frame(self.f.con, self.f.fetch, self.f.clock, start="2026-12-21"); d = f.day("2026-12-20"); self.assertEqual((d["date"], d["dates"], list(d["races"])), ("2026-12-21", ["2026-12-21"], ["20261221-大井-11"]))
+        self.assertEqual(f.day("2026-12-21")["races"], d["races"]); self.assertEqual(self.keep.execute("SELECT COUNT(*) AS n FROM frame_races").fetchone()["n"], 2); self.assertIsNone(F.Frame(self.f.con, self.f.fetch, self.f.clock, start="2027-01-01").day()["date"])
+
     def test_only_new_tables(self):
         names = re.findall(r"(?:TABLE IF NOT EXISTS|INTO|FROM|UPDATE|JOIN) (\w+)", Path(F.__file__).read_text(encoding="utf-8"))
         self.assertTrue(all(n.startswith("frame_") for n in names if n not in ("SET",)), set(names))

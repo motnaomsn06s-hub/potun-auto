@@ -295,8 +295,8 @@ class Cache:
 
 
 class Frame:
-    def __init__(self, con, fetch=download, clock=lambda: datetime.now(JST), model=lambda: None):
-        self.con, self.fetch, self.clock, self.model, self.ready, self.cache = con, fetch, clock, model, False, Cache()
+    def __init__(self, con, fetch=download, clock=lambda: datetime.now(JST), model=lambda: None, start=""):
+        self.con, self.fetch, self.clock, self.model, self.ready, self.cache, self.start = con, fetch, clock, model, False, Cache(), start      # start より前の日は画面に出さない（記録は残す）
 
     def init(self):
         c = self.con()
@@ -488,7 +488,7 @@ class Frame:
         if not self.ready: self.init()
         c = self.con()
         try:
-            dates = [x["date"] for x in c.execute("SELECT DISTINCT date FROM frame_races ORDER BY date DESC LIMIT 60").fetchall()]
+            dates = [x["date"] for x in c.execute("SELECT DISTINCT date FROM frame_races WHERE date>=%s ORDER BY date DESC LIMIT 60", (self.start,)).fetchall()]
             date = date if date in dates else dates[0] if dates else None
             rows = c.execute("SELECT race_id,payload,latest FROM frame_races WHERE date=%s", (date,)).fetchall() if date else []
             snaps = {}

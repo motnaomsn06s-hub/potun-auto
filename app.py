@@ -1579,7 +1579,7 @@ def due(capture=True,maintenance=True,async_capture=False):
  return ev
 
 # FRAME SCOPE（南関専用）がトップ画面。以前の地方版は /potun にそのまま残す。
-FRAME=Frame(con,model=lambda:(frame_report() or {}).get("model"))
+FRAME=Frame(con,model=lambda:(frame_report() or {}).get("model"),start="2026-12-25")  # 本人の希望で、画面に出すのは12/25の開催から
 FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","rules.mjs","patterns.mjs","form.mjs","evolve.mjs","waku.mjs","logo.mjs","axis.mjs")}|{"app.css":"text/css","fonts.css":"text/css","icon.png":"image/png"}
 FRAME_VERSION=re.sub(r"[^0-9a-zA-Z]","",(os.environ.get("RENDER_GIT_COMMIT") or "")[:10]) or "dev"
 @app.route("/")
