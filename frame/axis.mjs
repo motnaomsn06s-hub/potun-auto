@@ -43,6 +43,8 @@ export function axisReport(races, model, split = '2026-10-01', min = AXIS_MIN) {
     const w = weights[k] = fitAxis(A, use); last[k] = B.map(r => pick(r, w));
   }
   const fav = rs => rs.map(r => ({ ...r.rows.find(x => x.rank === 1), p: 1 })), WA = A.filter(r => ms.includes(r.date.slice(0, 7))), diff = (a, b) => ({ plus: a.filter((x, i) => x.y > b[i].y).length, minus: a.filter((x, i) => x.y < b[i].y).length });
-  const side = (rs, picks) => ({ fav: tally(fav(rs)), ...Object.fromEntries(Object.entries(picks).map(([k, v]) => [k, { ...tally(v), ...diff(v, fav(rs)), steps: steps(v) }])) });
+  // 軸馬の枠が枠連でどれだけ売れているかで分ける（見込みと実際の差が出るか）
+  const frameBy = v => [['売れていない', x => x.x[3] <= -.07], ['見込みどおり', x => x.x[3] > -.07 && x.x[3] < .05], ['売れている', x => x.x[3] >= .05]].map(([label, f]) => ({ label, high: tally(v.filter(x => x.p >= .85 && f(x))), mid: tally(v.filter(x => x.p >= .7 && x.p < .85 && f(x))), low: tally(v.filter(x => x.p < .7 && f(x))) }));
+  const side = (rs, picks) => ({ fav: tally(fav(rs)), ...Object.fromEntries(Object.entries(picks).map(([k, v]) => [k, { ...tally(v), ...diff(v, fav(rs)), steps: steps(v) }])), frameBy: frameBy(picks.core) });
   return { w: fitAxis(A), weights, min, from: all[0].date, to: all.at(-1).date, a: side(WA, walk), b: side(B, last), all: { core: { ...tally([...walk.core, ...last.core]), steps: steps([...walk.core, ...last.core]) }, fav: tally([...fav(WA), ...fav(B)]) } };
 }
