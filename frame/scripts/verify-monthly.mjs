@@ -44,7 +44,11 @@ const all = Object.values(db).filter(r => r.entries), rows = rowsFrom(db).filter
 const full = all.map(r => { const o = r.snaps.at(-1)?.odds; return { ...r, horses: toHorses(r, o), waku: o?.waku, um: o?.um, wide: o?.wide }; }), odd = all.find(r => r.snaps.length && r.pay);
 const next = evolveReport(full, rep.model);
 console.log('レース', all.length, 'オッズあり', all.filter(r => r.snaps.length).length, ...['waku', 'um', 'wide'].flatMap(k => [k, all.filter(r => Object.keys(r.snaps.at(-1)?.odds[k] || {}).length).length]), '払戻あり', all.filter(r => r.pay).length, 'コーナーあり', all.filter(r => r.corners?.length).length, '成績の欄', JSON.stringify(next.rec));
-if (process.env.FRAME_SHOW && db[process.env.FRAME_SHOW]) console.log('SHOW ' + JSON.stringify({ ...db[process.env.FRAME_SHOW], hist: Object.fromEntries(Object.values(db[process.env.FRAME_SHOW].entries).map(e => [e.name, all.filter(r => r.date < db[process.env.FRAME_SHOW].date && r.entries && Object.values(r.entries).some(x => x.name === e.name)).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 5).flatMap(r => runsOf(r).filter(([n]) => n === e.name).map(([, x]) => x))])) }));
+// 画像づくり用：頭がそろうレース（例 20261203-大井）の中身と、その日より前の近走をログに出す
+if (process.env.FRAME_SHOW) for (const r of all.filter(x => x.id.startsWith(process.env.FRAME_SHOW))) {
+  const names = new Set(Object.values(r.entries).map(e => e.name)), hist = {}; for (const q of all.filter(x => x.date < r.date).sort((x, y) => x.date < y.date ? 1 : -1)) for (const [n, x] of runsOf(q)) if (names.has(n) && (hist[n] ||= []).length < 8) hist[n].push(x);
+  console.log('SHOW ' + JSON.stringify({ ...r, hist }));
+}
 if (odd) console.log('例', odd.id, JSON.stringify({ pays: odd.pays, corners: odd.corners, entry: Object.values(odd.entries)[0], win: odd.snaps.at(-1).odds.win }));
 writeFileSync(out, JSON.stringify({ ...rep, model: next.model, next, notes, races: rows.length, madeAt: new Date().toISOString() }, null, 1));
 const { jockeys, ...form } = next.form || {}; console.log(JSON.stringify({ ...rep, next: { ...next, form } }, null, 1)); if (!rep.a) process.exit(1);

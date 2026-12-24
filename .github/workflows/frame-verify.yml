@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       show:
-        description: 1レースの中身をログに出す（例 20261203-大井-10）
+        description: レースの中身をログに出す（例 20261203-大井-10、1日分なら 20261203-大井）
         required: false
       offline:
         description: 1 なら保存済みの月だけで計算し、公式には取りに行かない
