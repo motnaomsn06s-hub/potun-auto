@@ -1,0 +1,8 @@
+// 11頭以上だけで数え直した集計を作り、前の集計と比べる（保存済みの月だけ。式の重みが変わっていないことも見る）
+import { execSync } from 'node:child_process'; import { readFileSync } from 'node:fs'; import { gzipSync } from 'node:zlib';
+const sh = c => execSync(c, { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1e9 }).toString(); sh('git fetch -q --depth 1 origin frame-eleven && git worktree add -q -f /tmp/app FETCH_HEAD && git fetch -q --depth 1 origin frame-report && git show FETCH_HEAD:report.json > /tmp/old.json');
+sh('FRAME_KEEP=$PWD/keep FRAME_OFFLINE=1 node /tmp/app/frame/scripts/verify-monthly.mjs /tmp/new.json > /tmp/v.txt'); const o = JSON.parse(readFileSync('/tmp/old.json', 'utf8')), n = JSON.parse(readFileSync('/tmp/new.json', 'utf8')), S = JSON.stringify;
+console.log('文字 重みが同じ', S(o.model) === S(n.model), '軸の重み', S(o.model.axis) === S(n.model.axis), '指数の重み', S(o.next.form) === S(n.next.form), 'レース', o.races, n.races);
+for (const k of new Set([...Object.keys(o.next), ...Object.keys(n.next)])) if (S(o.next[k]) !== S(n.next[k])) console.log('文字 変わった next.' + k); for (const k of ['a', 'b']) for (const t of Object.keys(o[k])) if (S(o[k][t]) !== S(n[k][t])) console.log('文字 変わった', k, t, S(o[k][t]).slice(0, 260), '→', S(n[k][t]).slice(0, 260));
+const g = x => S({ a: x.next.axis.a.grades, b: x.next.axis.b.grades, all: x.next.axis.all, top: [x.next.axis.a.top, x.next.axis.b.top], fav: [x.next.axis.a.fav, x.next.axis.b.fav], corner: x.next.corner });
+console.log('文字 前', g(o)); console.log('文字 後', g(n)); const b = gzipSync(S(n)).toString('base64'); for (let i = 0; i < b.length; i += 8000) console.log('PNG report ' + b.slice(i, i + 8000));
