@@ -1,6 +1,6 @@
 /* 書体はアプリから配る（SIL Open Font License 1.1、fonts/ の OFL を参照） */
-@font-face{font-family:"Barlow Condensed";font-weight:500 600;font-display:swap;src:url(fonts/barlow-600.woff2) format("woff2")}
-@font-face{font-family:"Barlow Condensed";font-weight:700 800;font-display:swap;src:url(fonts/barlow-800.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:500 600;font-display:swap;src:url(/frame/fonts/barlow-600.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700 800;font-display:swap;src:url(/frame/fonts/barlow-800.woff2) format("woff2")}
 
 /* 黒と金。丸は枠、四角は馬。断層の組は橙・黄・緑・青・紫・灰 */
 :root{--bg:#0A0908;--ink:#F4F1EA;--mid:#D5CFC2;--dim:#A9A294;--line:#26221A;--edge:#4A3F29;--fill:#15130F;--gold:#F3D58A;--deep:#E0BF77;--gap:#F3D58A;--hot:#FF7A70;--warn:#FF6B4A;color-scheme:dark}
