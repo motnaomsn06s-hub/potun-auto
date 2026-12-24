@@ -28,6 +28,8 @@ class H(BaseHTTPRequestHandler):
         u=urllib.parse.urlparse(s.path); q=dict(urllib.parse.parse_qsl(u.query)); P=sys.argv[3]+'/frame/'
         j=None
         if u.path=='/': b=open(P+'index.html','rb').read(); t='text/html; charset=utf-8'
+        elif u.path=='/api/test/scratch':
+            d=L(); x=json.loads(d.execute('SELECT payload FROM frame_races WHERE race_id=%s',(q['id'],)).fetchone()['payload']); next(iter(x['entries'].values()))['out']='取消'; d.execute('UPDATE frame_races SET payload=%s WHERE race_id=%s',(json.dumps(x),q['id'])); d.commit(); d.close(); j={'ok':True}
         elif u.path=='/api/frame/day': j=f.day(q.get('date'))
         elif u.path=='/api/frame/form': j=f.form(q['id'])
         elif u.path=='/api/frame/score': j=f.score()
