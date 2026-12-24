@@ -71,7 +71,7 @@ function lead1(v) {
   const on = v.state !== 'wait', f = on ? frameOf(v) : null, hs = field(v), x = on ? null : ix(v), at = w => hs.filter(h => h.waku === w).map(h => h.no).join('・');
   const center = f ? core(f.waku, f.gap, soft(v)) : clockFace(322, 66, 378)(v);
   return `<section class="nx"><a href="${link(v.id)}" aria-label="${v.venue}${v.no}R"><div class="ph0">${onPhoto(f ? { mark: f.waku, sub: subOf(v), soft: soft(v), center } : { label: on ? undefined : at, bright: true, center })}
-  <div class="nt"><h1><small>${v.result ? '終わったレース' : '次のレース'}</small>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div></div></a>
+  <div class="nt"><h1><small>次のレース${on ? `${rough(v.shape.stars)}${v.shape.label}` : ''}</small>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div></div></a>
   ${on ? `<a href="${link(v.id)}">${board(v, 6)}${two(v)}</a>${v.risk?.length ? `<p class="rs">人気馬に注意　${v.risk.map(h => `${h.no}番（${h.rank}番人気）`).join('・')}</p>` : ''}` : `<p class="wt1">${ended(v) ? '発走前のオッズを記録できませんでした。' : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, db[v.id], true)}${x ? `<div class="tp3"><p>指数の上位</p>${x.rows.slice(0, 3).map(h => `<div>${cloth(h.no, hs.find(e => e.no === h.no)?.waku || 1)}<b>${esc(h.name)}</b>${num(h.point)}</div>`).join('')}</div>` : ''}`}<a class="more" href="${link(v.id)}"><span>${on ? '全頭のオッズと枠の読みを見る' : '出馬表と指数を見る'}</span></a></section>`;
 }
 function row(v) {
@@ -109,7 +109,7 @@ function frameCard(v) {
   return sec('枠の提示', '枠連と単勝の人気のズレ', `<div class="dl">${dial(v, { size: 358, center: reading(f.waku, f.gap, soft(v)) })}</div><p class="key"><span><i class="o"></i>白い輪：単勝からの見込み</span><span><i class="b"></i>外側：枠連で売れすぎ</span></p>
   <div class="cn">${[m, s].filter(Boolean).map((x, i) => `<div class="${i ? '' : 'on'}">${fw(x.waku, 'm')}<div><small>${i ? 'もう1つの候補枠' : '候補枠'}</small><p><b>${x.waku}枠</b>${chip(x.type, 'ty')}${i ? '' : v.level === 'see' ? chip('注目', 'on') : soft(v) ? chip(m.sub ? '見送り　取消あり' : '見送り') : ''}</p></div>${gapBig(x.gap)}</div>`).join('')}</div>
   <div class="fb" style="--n:${fr.length}"><div class="fbh"><span></span><span>枠連</span><span>単勝</span><span>乖離</span></div>${fr.map(x => `<div class="${c.has(x.waku) ? 'cd' : ''} ${x.waku === m.waku ? 'on' : ''}">${fw(x.waku)}<b class="n">${x.rank}</b><b class="n">${x.winRank}</b><b class="n g ${x.winRank > x.rank ? 'up' : ''}">${sgn(x.winRank - x.rank)}</b></div>`).join('')}</div><p class="note">枠連の人気順に左から並べています。2位と3位が候補枠です。${m.ratio == null ? '' : `${m.waku}枠の枠連の支持は、単勝からの見込みの<b class="n">${m.ratio.toFixed(2)}</b>倍です。`}${m.sub ? 'この枠に取消の馬がいて、その票が同じ枠の馬に残るため、判定は見送りです。' : ''}</p>
-  <p class="p3"><small>枠連の上位</small>${p.map(x => `<span>${fw(x.a, 's')}${fw(x.b, 's')}<b class="n">${od(x.odds)}</b></span>`).join('')}</p>`, 'fr0');
+  <p class="tri"><small>枠連の上位</small>${p.map(x => `<span>${fw(x.a, 's')}${fw(x.b, 's')}<b class="n">${od(x.odds)}</b></span>`).join('')}</p>`, 'fr0');
 }
 function record(type) {
   const t = report?.next?.types?.find(x => x.label === type), a = t?.all; if (!a?.n) return `<div class="rec"><small>${type}の過去成績</small><p class="note">まだ集計できていません。</p></div>`;

@@ -48,7 +48,7 @@ export function gate(horses, { size = 360, mini = false, center = '', lit = 0, n
 const PX = 378, PY = 348, pp = (r, a) => `${(PX + r * Math.cos(rad(a))).toFixed(1)} ${(PY + r * Math.sin(rad(a))).toFixed(1)}`, seg = (r0, r1, a0, a1) => `M${pp(r1, a0)}A${r1} ${r1} 0 0 1 ${pp(r1, a1)}L${pp(r0, a1)}A${r0} ${r0} 0 0 0 ${pp(r0, a0)}Z`;
 // mark：候補枠、sub：もう1つの候補枠、label：枠ごとに置く文字（枠番か馬番）、center：まん中の文字
 export function onPhoto({ mark = null, sub = null, soft = false, label = w => w, bright = false, center = '' } = {}) {
-  const out = []; for (let w = 1; w <= 8; w++) {
+  const out = [124, 220, 250].map(r => `<circle cx="${PX}" cy="${PY}" r="${r}" fill="none" stroke="#8C7448" stroke-opacity=".4" stroke-width="1.5"/>`); for (let w = 1; w <= 8; w++) { // 輪は写真が届くまでの下書き
     const a0 = -45 + (w - 1) * 45, a1 = a0 + 45, on = w === mark, two = w === sub, [x, y] = pp(172, a0 + 22.5).split(' '), t = label(w), z = on ? 60 : String(t).length > 3 ? 30 : 36;
     if (on || two) { const d = seg(125, 219, a0 + 1, a1 - 1), low = w === 5 || w === 6; // 5枠と6枠は騎手の頭にかからないよう、そこだけ抜く
       out.push(`<g class="${on ? 'lit' : 'half'}" ${low ? 'mask="url(#head)"' : ''}><path d="${d}" fill="${on ? `url(#s${w})` : DIAL[w]}" fill-opacity="${on ? soft ? .6 : 1 : .22}" stroke="${GOLD}" stroke-width="${on ? 5 : 2}" stroke-opacity="${on ? 1 : .7}" stroke-linejoin="round"/>${on && !low ? `<path d="M${pp(239, a0 + 1)}A239 239 0 0 1 ${pp(239, a1 - 1)}" fill="none" stroke="${GOLD}" stroke-width="10" stroke-linecap="round"/>` : ''}</g>`); }
