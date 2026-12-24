@@ -14,6 +14,6 @@ async function tab(date) {
 }
 const L = '/#/race/' + encodeURIComponent('20261223-浦和-');
 const a = await tab('2026-12-26T09:00:00+09:00'), b = await tab('2026-12-25T09:00:00+09:00');
-await a.shot('http://127.0.0.1:8101/', 'fill_list', 1); for (const n of ['05', '07', '11']) await a.shot('http://127.0.0.1:8101' + L + n, 'fill_' + n, 1);
-await b.shot('http://127.0.0.1:8102/', 'wait_list', 1); await b.shot('http://127.0.0.1:8102' + L + '05', 'wait_05', 1);
+await a.shot('http://127.0.0.1:8101/', 'fill_list', 1); for (const n of ['06', '04']) await a.shot('http://127.0.0.1:8101' + L + n, 'fill_' + n, 1);
+
 kids.forEach(k => k.kill()); process.exit(0);
