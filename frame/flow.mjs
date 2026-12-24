@@ -8,8 +8,8 @@ const wide = s => [...String(s)].reduce((a, c) => a + (/[ -~]/.test(c) ? .55 : 1
 // horses：fourth() の並び [{no, at, known}]、entry(no)：{name, waku}、rows：index() の行（なければ null）、axis・pick：軸馬と優勢の馬番
 export function plan(horses, rows) {
   const on = horses.filter(h => h.known), lo = Math.min(...on.map(h => h.at)), hi = Math.max(lo + .2, ...on.map(h => h.at)), by = new Map((rows || []).map(x => [x.no, x])), known = on.map(h => ({ ...h, t: (h.at - lo) / (hi - lo), rank: by.get(h.no)?.rank ?? null, point: by.get(h.no)?.point ?? null }));
-  known.sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.t - b.t || a.no - b.no); let y = 62;
-  known.forEach((h, i) => { const k = h.rank != null && h.rank <= 3; h.r = k ? 17.5 - h.rank : h.rank == null ? 12 : Math.max(10.5, 13 - .22 * (i - 3)); h.y = y; y += k ? 35 : 26; h.x = L + (R - L) * h.t; h.zone = zoneOf(h.t); });
+  known.sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.t - b.t || a.no - b.no); let y = 64;
+  known.forEach((h, i) => { const k = h.rank != null && h.rank <= 3; h.r = k ? 17.5 - h.rank : h.rank == null ? 12 : Math.max(10.5, 13 - .22 * (i - 3)); h.y = y; y += k ? 42 : 26; if (k && h.rank === 3) y -= 6; h.x = L + (R - L) * h.t; h.zone = zoneOf(h.t); });
   return { known, rest: horses.filter(h => !h.known), bottom: y };
 }
 export function flow(horses, entry, rows, { axis = null, pick = null } = {}) {
@@ -24,13 +24,13 @@ export function flow(horses, entry, rows, { axis = null, pick = null } = {}) {
     const e = entry(h.no), k = h.rank != null && h.rank <= 3, i = known.indexOf(h), o = k || h.rank == null ? 1 : Math.max(.62, .95 - .035 * (i - 3)), mk = h.no === axis || h.no === pick, z = k ? 14.5 : 12, name = [...e.name].slice(0, 9).join(''), tags = [...(h.no === axis ? ['軸'] : []), ...(h.no === pick ? ['優勢'] : [])], pw = h.point == null ? 0 : k ? 20 : 15, len = wide(name) * z + pw + tags.reduce((a, t) => a + wide(t) * 11 + 13, 0) + 6, right = h.x + h.r + 7 + len < W - 4, tail = Math.min(W - h.x, 60 + (k ? 70 : 10));
     out.push(`<path d="M${h.x.toFixed(1)} ${(h.y - h.r * .8).toFixed(1)}L${(h.x + tail).toFixed(1)} ${(h.y - 1).toFixed(1)}V${(h.y + 1).toFixed(1)}L${h.x.toFixed(1)} ${(h.y + h.r * .8).toFixed(1)}Z" fill="url(#ft${e.waku})" fill-opacity="${k ? .8 : .4 * o}"/>`);
     if (k) out.push(`<circle cx="${h.x.toFixed(1)}" cy="${h.y}" r="${h.r + 3}" fill="#0A0908" stroke="${GOLD}" stroke-width="2"/>`); out.push(`<g opacity="${o.toFixed(2)}">${disc(h.x, h.y, h.r, e.waku, h.no)}</g>`);
-    if (k) out.push(`<circle cx="${(h.x - h.r * .86).toFixed(1)}" cy="${(h.y - h.r * .86).toFixed(1)}" r="8" fill="${GOLD}"/>`, T(h.x - h.r * .86, h.y - h.r * .86 + 4.3, h.rank, 13, 800, '#1A150D', 'middle', EN));
     // 馬名、指数、印。右に入らないときは左に置く
     let x = right ? h.x + h.r + (k ? 8 : 6) : Math.max(4, h.x - h.r - (k ? 14 : 6) - len + 4); const halo = 'stroke="#17130B" stroke-width="3.5" stroke-opacity=".85" paint-order="stroke"', yy = h.y + z * .36;
     out.push(T(x, yy, esc(name), z, k || mk ? 900 : 700, k ? WHITE : `rgba(244,241,234,${mk ? 1 : o.toFixed(2)})`, 'start', JP, halo)); x += wide(name) * z + 4;
     if (h.point != null) { out.push(T(x, yy + 1, h.point, k ? 19 : 14.5, 800, k ? GOLD : `rgba(201,191,166,${o.toFixed(2)})`, 'start', EN, halo)); x += pw + 2; }
     for (const t of tags) { const w = wide(t) * 11 + 8; out.push(`<rect x="${x.toFixed(1)}" y="${h.y - 8.5}" width="${w}" height="17" rx="4" fill="${t === '軸' ? GOLD : '#0A0908'}" stroke="${GOLD}" stroke-width="1.3"/>`, T(x + w / 2, h.y + 4, t, 11, 900, t === '軸' ? '#1A150D' : GOLD)); x += w + 5; }
   }
+  for (const h of known.filter(h => h.rank != null && h.rank <= 3)) out.push(`<circle cx="${(h.x - h.r * .86).toFixed(1)}" cy="${(h.y - h.r * .86).toFixed(1)}" r="8" fill="${GOLD}"/>`, T(h.x - h.r * .86, h.y - h.r * .86 + 4.3, h.rank, 13, 800, '#1A150D', 'middle', EN));
   if (rest.length) { out.push(`<rect y="${end + 4}" width="${W}" height="${H - end}" fill="#0A0908" fill-opacity=".6"/>`, T(10, end + 25, '近走なし', 11, 700, '#A9A294', 'start')); rest.forEach((h, i) => { const e = entry(h.no), x = 78 + i % 3 * 94, y = end + 21 + Math.floor(i / 3) * 40; out.push(`<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${EDGE[e.waku]}" stroke-width="1.6" stroke-dasharray="3 2.5"/>`, T(x, y + 5, h.no, 14, 800, WHITE, 'middle', EN), T(x + 16, y + 4, esc([...e.name].slice(0, 6).join('')), 11, 700, '#C9BFA6', 'start')); }); }
   return `<svg class="tk" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="前から予測した並び：${[...known].sort((a, b) => a.t - b.t).map(h => h.no).join('、')}">${out.join('')}</svg>`;
 }

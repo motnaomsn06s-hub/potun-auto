@@ -69,3 +69,13 @@ for (const f of ['app.mjs', 'view.mjs', 'verify.mjs', 'rules.mjs', 'patterns.mjs
 { const f = [[4, 1, 1], [6, 2, 4], [3, 3, 2], [7, 4, 3], [8, 5, 5], [1, 6, 7], [5, 7, 6], [2, 8, 8]].map(([waku, rank, winRank]) => ({ waku, rank, winRank })), s = ladder(f, 6, 3);
   assert.equal(s.split('<circle').length - 1, 18); assert.ok(s.includes('6枠は枠連2位、単勝4位') && s.includes('>+2<')); assert.ok(ladder(f, 3, 6).includes('>−1<')); assert.equal(COLOR.length, 9); assert.ok(!/NaN|undefined/.test(ladder(f.slice(0, 5), 4, null))); }
 console.log('FRAME SCOPE: すべて通過');
+
+// 展開予測の図：16頭でも馬どうしの段が重ならず、左右は予測した前後の順のまま
+{ const { plan, flow, zoneOf } = await import('./frame/flow.mjs');
+  const hs = Array.from({ length: 16 }, (_, i) => ({ no: i + 1, at: .1 + (i * 7 % 16) * .05, known: i !== 5 && i !== 9 })), rows = hs.map((h, i) => ({ no: h.no, rank: i + 1, point: 70 - i })), p = plan(hs, rows);
+  assert.equal(p.known.length, 14); assert.equal(p.rest.length, 2);
+  p.known.slice(1).forEach((h, i) => assert.ok(h.y - p.known[i].y >= h.r + p.known[i].r, '段が重なる'));
+  const x = [...p.known].sort((a, b) => a.at - b.at).map(h => h.x); assert.deepEqual(x, [...x].sort((a, b) => a - b)); assert.ok(x[0] >= 24 && x.at(-1) <= 332);
+  assert.deepEqual([0, .12, .2, .5, 1].map(zoneOf), [0, 0, 1, 2, 3]);
+  const svg = flow(hs, no => ({ name: 'アイウエオカキクケ', waku: Math.ceil(no / 2) }), rows, { axis: 1, pick: 3 }); assert.ok(svg.includes('近走なし') && svg.includes('軸') && svg.includes('優勢')); assert.ok(!/NaN|undefined/.test(svg));
+  assert.ok(!/NaN|undefined/.test(flow(hs, no => ({ name: 'ア', waku: 1 }), null))); console.log('展開予測の図: 通過'); }
