@@ -24,6 +24,7 @@ BASE = "https://www.keiba.go.jp/KeibaWeb/DataDownload/"
 VENUES = ("浦和", "船橋", "大井", "川崎")
 MIN_GAP = 125                 # 秒。公式の上限（2分に1回）より少し長くあける
 RACE_EVERY = 30 * 60          # レース情報（出馬表・結果）は30分ごと
+RETRY_EVERY = 10 * 60         # 取れなかったときは10分後にもう一度
 QUIET_EVERY = 3 * 3600        # 南関の開催がない日は3時間ごとに確かめるだけ
 MAX_ZIP = 60_000_000
 MONTHS_BACK = 12              # 近走用にさかのぼる月数
@@ -232,10 +233,13 @@ def odds_due(now, posts, last):
     return False
 
 
-def races_due(now, day, last, open_races):
-    if not 8 <= now.hour < 23: return False
+def races_due(now, day, last, open_races, failed=False):
+    """公式の当日ファイルは0時すぎに新しい日付へ替わる（2026-12-25の0:02に確認）。日付が変わって最初の1回は夜中でも取る。"""
+    if now.hour == 0 and now.minute < 10: return False
     if not last or last.astimezone(JST).date() != now.date(): return True
     gap = (now - last).total_seconds()
+    if failed: return gap >= RETRY_EVERY                     # 取れなかったときは3時間待たずに取り直す
+    if not 8 <= now.hour < 23: return False
     return gap >= (RACE_EVERY if open_races else QUIET_EVERY)
 
 
@@ -323,7 +327,7 @@ class Frame:
         when = lambda k: datetime.fromisoformat(st[k]) if st.get(k) else None
         fixed = self.fix(rs, now)
         posts = [datetime.fromisoformat(f"{today}T{r['post']}:00+09:00") for r in rs if r.get("post")]
-        kind = "odds" if odds_due(now, posts, when("odds_try")) else "race" if races_due(now, today, when("race_try"), any(not r.get("pay") for r in rs)) else None
+        kind = "odds" if odds_due(now, posts, when("odds_try")) else "race" if races_due(now, today, when("race_try"), any(not r.get("pay") for r in rs), bool(st.get("race_error")) or not st.get("race_ok","").startswith(today)) else None
         month = None
         if not kind:
             last = max((t for t in (when("odds_try"), when("race_try"), when("month_at")) if t), default=None)

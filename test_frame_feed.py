@@ -113,8 +113,10 @@ class Schedule(unittest.TestCase):
 
     def test_quiet_days(self):
         self.assertTrue(F.races_due(T(8, 0), None, T(8, 0) - timedelta(days=1), False))
-        self.assertFalse(F.races_due(T(9, 0), None, T(8, 0), False)); self.assertFalse(F.races_due(T(3, 0), None, None, False))
+        self.assertFalse(F.races_due(T(9, 0), None, T(8, 0), False)); self.assertTrue(F.races_due(T(3, 0), None, None, False)); self.assertFalse(F.races_due(T(0, 5), None, None, False))
+        self.assertFalse(F.races_due(T(3, 0), None, T(1, 0), True))
         self.assertTrue(F.races_due(T(9, 0), None, T(8, 0), True))
+        self.assertFalse(F.races_due(T(8, 9), None, T(8, 0), False, True)); self.assertTrue(F.races_due(T(8, 10), None, T(8, 0), False, True))   # 失敗したら10分後
 
 
 class Store(unittest.TestCase):
@@ -147,6 +149,12 @@ class Store(unittest.TestCase):
         self.assertGreaterEqual(min((b - a).total_seconds() for a, b in zip(o, o[1:])), 120)
         self.assertIn("つながりません", self.f.day()["error"])
         self.f = F.Frame(self.f.con, self.f.fetch, self.f.clock); n = len(self.calls); self.f.step(); self.assertEqual(len(self.calls), n)   # 再起動しても間隔を守る
+
+    def test_new_day_is_picked_up_even_if_the_first_try_fails(self):
+        self.files = {"race": ConnectionError("つながりません")}; self.now = T(8, 0); self.run_until(T(8, 1)); self.assertIsNone(self.f.day()["date"])
+        self.files = {"race": race_zip()}; self.run_until(T(8, 9)); self.assertIsNone(self.f.day()["date"])
+        self.run_until(T(8, 12)); d = self.f.day(); self.assertEqual((d["date"], d["error"]), ("2026-12-21", ""))
+        self.assertEqual(len([1 for k, _ in self.calls if k == "race"]), 2)
 
     def test_missing_bracket_odds_are_reported(self):
         self.files = {"race": race_zip(), "odds": odds_zip(waku=False)}; self.run_until(T(20, 0)); self.assertIn("枠連が入っていません", self.f.day()["error"])
