@@ -1,37 +1,28 @@
-// 1レースを画面用にまとめる（純粋関数）。サーバー版も単体版も同じものを使う
+// 1レースを画面用にまとめる（純粋関数）
 import { toHorses, toRow } from './nar.mjs';
-import { runners, winProbs, top3Probs, frameGaps } from './frame.mjs';
+import { runners } from './frame.mjs';
 import { faults } from './dansou.mjs';
-import { MODEL } from './model.mjs';
+import { judge, shape, materials, MIN_FIELD } from './rules.mjs';
 
-export const LIMIT_MIN = 2, MOVE = 0.1;                    // 判定に使うのは発走2分前まで
 export const postMs = r => r.post ? Date.parse(`${r.date}T${r.post}:00+09:00`) : null;
-// 判定に使うオッズ：発走2分前までで一番新しいもの。なければ手元にあるもの（締切後・確定なら late）
-export function pickSnap(r) {
-  const s = [...(r.snaps || [])].filter(x => Object.keys(x.odds?.win || {}).length).sort((a, b) => (a.at || Infinity) - (b.at || Infinity)), t = postMs(r);
-  if (!s.length) return null;
-  const ok = t ? s.filter(x => x.at && x.at <= t - LIMIT_MIN * 6e4) : [], now = ok.at(-1) || s.at(-1);
-  return { ...now, late: !ok.length, base: s[0] !== now && s[0].at ? s[0] : null };
+// 判定盤面：発走15〜3分前のうち、5分前に最も近いオッズ。まだなければ最新で「現在盤面の読み」
+export function pickBoard(r, now = Date.now()) {
+  const s = (r.snaps || []).filter(x => Object.keys(x.odds?.win || {}).length).sort((a, b) => (a.at || Infinity) - (b.at || Infinity)), t = postMs(r);
+  if (!s.length) return { state: 'wait', last: null, board: null, snaps: s };
+  const last = s.at(-1), left = x => (t - x.at) / 6e4, win = t ? s.filter(x => x.at && left(x) >= 3 && left(x) <= 15) : [];
+  const near = [...win].sort((a, b) => Math.abs(left(a) - 5) - Math.abs(left(b) - 5) || b.at - a.at)[0];
+  const done = near && (left(near) <= 7 || now > t - 3 * 6e4) ? near : !last.at ? last : null, board = done || last;
+  return { state: done ? 'done' : 'live', board, last, base: board.at ? s.find(x => x.at && x.at < board.at) || null : null, snaps: s, late: !done && !!t && !!board.at && left(board) < 3 };
 }
-export const ROUGH = [{ key: 'A', label: '堅い', lines: '3本以上', ok: n => n >= 3 }, { key: 'B', label: '中荒れ', lines: '2本', ok: n => n === 2 }, { key: 'C', label: '荒れ', lines: '0〜1本', ok: n => n <= 1 }];
-
-export function raceView(r, model = MODEL) {
-  const snap = pickSnap(r), head = { id: r.id, venue: r.venue, date: r.date, no: r.no, post: r.post, name: r.name, dist: r.dist, going: r.going, field: r.field };
-  if (!snap) return { ...head, state: 'wait' };
-  const all = toHorses(r, snap.odds), hs = runners(all);
-  if (hs.length < 3) return { ...head, state: Object.keys(r.entries || {}).length ? 'wait' : 'noentry' };
-  const f = faults(all), t3 = new Map(top3Probs(winProbs(hs), ...model.top3).map((p, i) => [hs[i].no, p])), g = frameGaps(all, snap.odds.waku, model), Z = new Map(g.frames.map(x => [x.waku, x]));
-  const horses = f.horses.map(h => {
-    const b = snap.base?.odds?.win?.[h.no], fr = Z.get(h.waku);
-    return { ...h, top3: t3.get(h.no) ?? null, sign: fr?.sign || null, lead: fr?.horses[0] === h.no, move: b ? h.win <= b * (1 - MOVE) ? 'down' : h.win >= b * (1 + MOVE) ? 'up' : null : null };
-  });
-  const by = new Map(horses.map(h => [h.no, h]));
-  const watch = g.frames.filter(x => x.sign === 'up').map(x => ({ waku: x.waku, ratio: x.ratio, horse: by.get(x.horses[0]), mates: x.horses.slice(1).map(n => by.get(n)) })).sort((a, b) => b.ratio - a.ratio);
-  const weak = g.frames.filter(x => x.sign === 'down' && by.get(x.horses[0]).rank <= 3).map(x => ({ waku: x.waku, ratio: x.ratio, horse: by.get(x.horses[0]) }));
-  const placed = Object.values(r.entries || {}).filter(e => e.place >= 1).sort((a, b) => a.place - b.place || a.no - b.no);
-  return { ...head, state: 'ok', at: snap.at || null, late: snap.late, runners: hs.length, horses, lines: f.lines, groups: f.groups, rough: hs.length >= 5 ? { ...ROUGH.find(x => x.ok(f.top)), ok: undefined, count: f.top } : null,
-    gaps: g, axis: horses.reduce((a, h) => h.top3 > a.top3 ? h : a), places: hs.length >= 8 ? 3 : 2, watch, weak, out: all.filter(h => h.scratched),
-    result: placed.length >= 3 ? { rows: placed, pay: r.pay || null, winPay: r.winPay || null, wakuPay: r.wakuPay || null } : null };
+export function raceView(r, now = Date.now()) {
+  const b = pickBoard(r, now), n = Object.values(r.entries || {}).filter(e => !/取消|除外/.test(e.out || '')).length || r.field || 0, t = postMs(r);
+  const placed = Object.values(r.entries || {}).filter(e => e.place >= 1).sort((x, y) => x.place - y.place || x.no - y.no);
+  const v = { id: r.id, venue: r.venue, date: r.date, no: r.no, post: r.post, name: r.name, dist: r.dist, going: r.going, weather: r.weather, corner: r.corner || null, runners: n, target: n >= MIN_FIELD, state: n ? b.state : 'wait', left: t ? Math.ceil((t - now) / 6e4) : null, at: b.board?.at || null, lastAt: b.last?.at || null, late: b.late,
+    result: placed.length >= 3 ? { rows: placed, pays: r.pays || null } : null };
+  if (!b.board || !n) return { ...v, state: 'wait' };
+  const all = toHorses(r, b.board.odds), hs = runners(all); if (hs.length < 3) return { ...v, state: 'wait' };
+  const latest = toHorses(r, b.last.odds), f = faults(latest), j = v.target ? judge(all, b.board.odds.waku, b.base?.odds?.win) : null;
+  return { ...v, runners: hs.length, target: hs.length >= MIN_FIELD, shape: shape(hs), odds: f, final: !b.last.at || (t && b.last.at > t), out: latest.filter(h => h.scratched), board: Object.keys(b.board.odds.waku || {}).length > 0, judge: j, mats: j?.mats || materials(all, b.base?.odds?.win), snaps: b.snaps };
 }
 // 読み込んだZIPの中身を手元のレースに重ねる
 export function mergeInto(db, z) {

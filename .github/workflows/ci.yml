@@ -52,4 +52,4 @@ jobs:
       - name: UI regression test
         run: node test_ui.cjs
       - name: FRAME SCOPE
-        run: node test_frame.mjs
+        run: node test_frame.mjs && node test_rules.mjs

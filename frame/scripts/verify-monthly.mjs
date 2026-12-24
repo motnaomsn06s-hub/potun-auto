@@ -6,6 +6,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { readZip } from '../nar.mjs';
 import { mergeInto, rowsFrom } from '../view.mjs';
 import { runReport } from '../verify.mjs';
+import { patternReport } from '../patterns.mjs';
 const BASE = 'https://www.keiba.go.jp/KeibaWeb/DataDownload/', WAIT = 130_000, out = process.argv[2] || 'report.json', from = process.argv[3] || '2026-03';
 const now = new Date(Date.now() + 9 * 36e5), months = [];
 for (let [y, m] = from.split('-').map(Number); y < now.getUTCFullYear() || (y === now.getUTCFullYear() && m <= now.getUTCMonth() + 1); m === 12 ? (y++, m = 1) : m++) months.push([y, m]);
@@ -28,8 +29,9 @@ for (const [y, m] of months) for (const path of ['RaceDataDownload', 'OddsDataDo
     if (/HTTP (403|429)/.test(e.message)) { console.log('::error::公式に断られたので、ここで止めます'); process.exit(1); }
   }
 }
-const rows = rowsFrom(db), rep = runReport(rows), any = Object.values(db), odd = any.find(r => r.snaps.length && r.pay);
+const rows = rowsFrom(db), rep = { ...runReport(rows), patterns: patternReport(rows) }, any = Object.values(db), odd = any.find(r => r.snaps.length && r.pay);
 console.log('レース', any.length, 'オッズあり', any.filter(r => r.snaps.length).length, '枠連あり', any.filter(r => Object.keys(r.snaps.at(-1)?.odds.waku || {}).length).length, '払戻あり', any.filter(r => r.pay).length, '出馬表あり', any.filter(r => r.entries).length, '4角あり', any.filter(r => r.corner).length);
+if (process.env.FRAME_SHOW && db[process.env.FRAME_SHOW]) console.log('SHOW ' + JSON.stringify(db[process.env.FRAME_SHOW]));
 if (odd) console.log('例', odd.id, JSON.stringify({ pays: odd.pays, corner: odd.corner, entry: odd.entries && Object.values(odd.entries)[0], win: odd.snaps.at(-1).odds.win, waku: odd.snaps.at(-1).odds.waku }));
 writeFileSync(out, JSON.stringify({ ...rep, notes, races: rows.length, madeAt: new Date().toISOString() }, null, 1));
 console.log(JSON.stringify(rep, null, 1)); if (!rep.a) process.exit(1);

@@ -5,7 +5,7 @@ import { VENUES } from './frame/nar.mjs';
 import { faults, levelOf } from './frame/dansou.mjs';
 import { expectedFrames, winProbs, top3Probs, frameGaps, exactaProbs, runners } from './frame/frame.mjs';
 import { MODEL } from './frame/model.mjs';
-import { raceView, pickSnap } from './frame/view.mjs';
+import { raceView, pickBoard } from './frame/view.mjs';
 import { rowsOf, fitModel, verify, verdict, TESTS } from './frame/verify.mjs';
 const close = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`), sum = a => a.reduce((s, x) => s + x, 0);
 
@@ -29,12 +29,16 @@ assert.deepEqual(g.frames.filter(x => x.sign === 'up').map(x => x.waku), [7]); a
 assert.equal(frameGaps(H, {}, bias).reason, 'noboard'); assert.equal(frameGaps(H, Object.fromEntries(Object.entries(fair).slice(0, 9)), bias).reason, 'partial');
 g = frameGaps([...H.filter(h => h.no !== 10), { no: 10, waku: 7, win: null, scratched: true }], hot, bias); assert.ok(g.frames.find(x => x.waku === 7).sub); assert.equal(g.frames.find(x => x.waku === 7).sign, null);
 
-// 判定に使うのは発走2分前まで
+// 判定盤面：発走15〜3分前のうち、5分前に最も近いオッズ。3分前を過ぎたオッズでは判定しない
 const post = Date.parse('2026-12-21T20:10:00+09:00'), odds = k => ({ win: Object.fromEntries(H.map(h => [h.no, h.no === 9 ? h.win * k : h.win])), place: {}, waku: fair });
-const r = { id: 'x', venue: '大井', date: '2026-12-21', no: 11, post: '20:10', entries: Object.fromEntries(H.map(h => [h.no, { no: h.no, waku: h.waku, name: '馬' + h.no, jockey: '' }])), snaps: [[15, 1], [5, .9], [2, .8], [1, .5], [-10, .4]].map(([m, k]) => ({ at: post - m * 6e4, odds: odds(k) })) };
-assert.equal(pickSnap(r).at, post - 12e4); assert.equal(pickSnap(r).late, false); assert.equal(pickSnap({ ...r, snaps: r.snaps.slice(3) }).late, true);
-const v = raceView(r); assert.equal(v.state, 'ok'); assert.equal(v.axis.no, 1); assert.equal(v.horses.find(h => h.no === 9).move, 'down'); assert.equal(v.places, 3);
-assert.equal(raceView({ ...r, snaps: [] }).state, 'wait'); assert.equal(raceView({ ...r, entries: {} }).state, 'noentry');
+const r = { id: 'x', venue: '大井', date: '2026-12-21', no: 11, post: '20:10', entries: Object.fromEntries(H.map(h => [h.no, { no: h.no, waku: h.waku, name: '馬' + h.no, jockey: '' }])), snaps: [[15, 1], [10, .95], [5, .9], [3, .85], [2, .8], [1, .5], [-10, .4]].map(([m, k]) => ({ at: post - m * 6e4, odds: odds(k) })) };
+const at = (m, x = r) => pickBoard({ ...x, snaps: x.snaps.filter(s => s.at <= post - m * 6e4) }, post - m * 6e4);
+assert.deepEqual([at(10).state, at(5).state, at(1).state], ['live', 'done', 'done']); for (const m of [5, 1, -20]) assert.equal(at(m).board.at, post - 5 * 6e4);
+assert.equal(at(1).base.at, post - 15 * 6e4); assert.equal(at(-20).last.at, post + 10 * 6e4);
+const late = pickBoard({ ...r, snaps: r.snaps.slice(4) }, post); assert.deepEqual([late.state, late.late], ['live', true]);
+const v = raceView(r, post - 6e4); assert.equal(v.state, 'done'); assert.ok(v.target && v.judge && v.board && !v.result); assert.equal(v.odds.horses[0].no, 1); assert.equal(v.left, 1); assert.ok(v.mats.find(m => m.no === 9).flow < 0);
+assert.equal(raceView({ ...r, snaps: [] }).state, 'wait'); assert.equal(raceView({ ...r, entries: {} }).state, 'wait');
+const ten = raceView({ ...r, entries: Object.fromEntries(Object.entries(r.entries).slice(0, 10)) }, post); assert.equal(ten.target, false); assert.equal(ten.judge, null);
 
 // 検証：作り物のデータで、効くときだけ「効いた」になる
 let seed = 11; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, gauss = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(6.2832 * rnd());
@@ -54,5 +58,5 @@ for (const [power, want] of [[4, 'plus'], [0, 'none']]) {
 assert.ok(runners([{ no: 1, waku: 9, win: 2 }]).length === 0);
 // 対象は南関だけ。画面に中央の話を出さない
 assert.deepEqual(VENUES, ['浦和', '船橋', '大井', '川崎']);
-for (const f of ['app.mjs', 'view.mjs', 'verify.mjs', 'index.html']) assert.ok(!/中央|JRA/.test(readFileSync(new URL('./frame/' + f, import.meta.url), 'utf8')), f);
+for (const f of ['app.mjs', 'view.mjs', 'verify.mjs', 'rules.mjs', 'patterns.mjs', 'index.html']) assert.ok(!/中央|JRA/.test(readFileSync(new URL('./frame/' + f, import.meta.url), 'utf8')), f);
 console.log('FRAME SCOPE: すべて通過');

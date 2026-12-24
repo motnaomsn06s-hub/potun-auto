@@ -3,6 +3,10 @@
 name: frame-verify
 on:
   workflow_dispatch:
+    inputs:
+      show:
+        description: 1レースの中身をログに出す（例 20261203-大井-10）
+        required: false
 concurrency:
   group: frame-verify
 permissions:
@@ -26,6 +30,7 @@ jobs:
         run: node frame/scripts/verify-monthly.mjs "$RUNNER_TEMP/report.json"
         env:
           FRAME_KEEP: ${{ github.workspace }}/keep
+          FRAME_SHOW: ${{ inputs.show }}
       - uses: actions/cache/save@v4
         if: always()
         with:

@@ -1580,7 +1580,7 @@ def due(capture=True,maintenance=True,async_capture=False):
 
 # FRAME SCOPE（南関専用）がトップ画面。以前の地方版は /potun にそのまま残す。
 FRAME=Frame(con)
-FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs")}|{"app.css":"text/css"}
+FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","rules.mjs","patterns.mjs")}|{"app.css":"text/css"}
 @app.route("/")
 def home():
  r=send_from_directory(os.path.join(app.root_path,"frame"),"index.html",max_age=0);r.headers["Cache-Control"]="no-cache";return r
@@ -1593,6 +1593,16 @@ def frame_asset(name):
 @app.route("/api/frame/day")
 def frame_day():
  try:return jsonify(version=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],**FRAME.day(request.args.get("date")))
+ except Exception as e:return jsonify(ok=False,error=f"{type(e).__name__}: {str(e)[:200]}"),503
+@app.route("/api/frame/flow")
+def frame_flow():
+ # 展開予測：前の地方版がためている近走データ（profiles）を読むだけ。
+ try:
+  m=re.fullmatch(r"(\d{4})(\d\d)(\d\d)-(浦和|船橋|大井|川崎)-(\d{2})",request.args.get("id") or "")
+  if not m:return jsonify(ok=False,error="bad id"),400
+  key=f"{m[1]}-{m[2]}-{m[3]}:{next(k for k,v in VENUE_NAMES.items() if v==m[4])}:{int(m[5])}"
+  x=race_flow_summary(key)
+  return jsonify(ok=True,flow={k:x[k] for k in ("pace","label","flow_confidence")}|{"horses":[{"horse":h["horse"],"path":h["path"],"style":h["style"]} for h in x["horses"]]})
  except Exception as e:return jsonify(ok=False,error=f"{type(e).__name__}: {str(e)[:200]}"),503
 @app.route("/api/frame/report")
 def frame_report_api():return jsonify(ok=True,report=frame_report())
