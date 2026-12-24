@@ -3,6 +3,7 @@ import { toHorses, toRow } from './nar.mjs';
 import { runners, frameGaps } from './frame.mjs';
 import { faults } from './dansou.mjs';
 import { judge, shape, materials, place, lead, pulls, risky, MIN_FIELD } from './rules.mjs';
+import { axisOf } from './axis.mjs';
 import { MODEL } from './model.mjs';
 
 export const postMs = r => r.post ? Date.parse(`${r.date}T${r.post}:00+09:00`) : null;
@@ -19,12 +20,12 @@ export function raceView(r, now = Date.now(), model = MODEL) {
   const b = pickBoard(r, now), n = Object.values(r.entries || {}).filter(e => !/取消|除外/.test(e.out || '')).length || r.field || 0, t = postMs(r);
   const placed = Object.values(r.entries || {}).filter(e => e.place >= 1).sort((x, y) => x.place - y.place || x.no - y.no);
   const v = { id: r.id, venue: r.venue, date: r.date, no: r.no, post: r.post, name: r.name, dist: r.dist, going: r.going, weather: r.weather, corner: r.corner || null, runners: n, target: n >= MIN_FIELD, state: n ? b.state : 'wait', left: t ? Math.ceil((t - now) / 6e4) : null, at: b.board?.at || null, lastAt: b.last?.at || null, late: b.late,
-    call: r.call && !r.call.none ? r.call : null, fixedAt: r.call?.fixed_at ? Date.parse(r.call.fixed_at) : null, result: placed.length >= 3 ? { rows: placed, pays: r.pays || null, pay: r.pay || null } : null };
+    call: r.call && !r.call.none ? r.call : null, axisCall: r.call?.axis || null, fixedAt: r.call?.fixed_at ? Date.parse(r.call.fixed_at) : null, result: placed.length >= 3 ? { rows: placed, pays: r.pays || null, pay: r.pay || null } : null };
   if (!b.board || !n) return { ...v, state: 'wait' };
   const all = toHorses(r, b.board.odds), hs = runners(all); if (hs.length < 3) return { ...v, state: 'wait' };
   const latest = toHorses(r, b.last.odds), f = faults(latest), j = v.target ? judge(all, b.board.odds, b.base?.odds?.win, model) : null, m = j?.main;
   const mats = j?.mats || materials(all, b.base?.odds?.win, pulls(all, b.board.odds, model), model);
-  return { ...v, runners: hs.length, target: hs.length >= MIN_FIELD, shape: shape(hs, model), odds: f, final: !b.last.at || (t && b.last.at > t), out: latest.filter(h => h.scratched), map: hs.length >= MIN_FIELD ? frameGaps(all, b.board.odds.waku, model).frames : [], board: Object.keys(b.board.odds.waku || {}).length > 0, judge: j, level: v.target && hs.length >= MIN_FIELD ? v.call?.level || j?.level || null : 'off', risk: hs.length < MIN_FIELD ? [] : risky(all, b.board.odds.waku, model), spot: m ? place(all, m.pick.no) : null, lead: m && b.base ? { ...lead(b.base.odds, b.board.odds, all, m.waku, model), from: b.base.at } : null, mats, buys: model.pullHot == null || hs.length < MIN_FIELD ? [] : mats.filter(h => h.pull >= model.pullHot).sort((a, b) => b.pull - a.pull), snaps: b.snaps };
+  return { ...v, runners: hs.length, target: hs.length >= MIN_FIELD, shape: shape(hs, model), odds: f, final: !b.last.at || (t && b.last.at > t), out: latest.filter(h => h.scratched), map: hs.length >= MIN_FIELD ? frameGaps(all, b.board.odds.waku, model).frames : [], board: Object.keys(b.board.odds.waku || {}).length > 0, axis: axisOf(all, b.board.odds.waku, model), judge: j, level: v.target && hs.length >= MIN_FIELD ? v.call?.level || j?.level || null : 'off', risk: hs.length < MIN_FIELD ? [] : risky(all, b.board.odds.waku, model), spot: m ? place(all, m.pick.no) : null, lead: m && b.base ? { ...lead(b.base.odds, b.board.odds, all, m.waku, model), from: b.base.at } : null, mats, buys: model.pullHot == null || hs.length < MIN_FIELD ? [] : mats.filter(h => h.pull >= model.pullHot).sort((a, b) => b.pull - a.pull), snaps: b.snaps };
 }
 // 読み込んだZIPの中身を手元のレースに重ねる
 export function mergeInto(db, z) {

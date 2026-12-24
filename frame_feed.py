@@ -392,6 +392,7 @@ class Frame:
                 if not ok: continue
                 first = next((s for s in snaps if left(s) > left(ok[0])), None); j = frame_call.judge(r, ok[0]["odds"], first and first["odds"]["win"], self.model())
                 if not j: j = {"level": "skip", "rule": frame_call.RULE, "none": True}
+                j["axis"] = frame_call.axis(r, ok[0]["odds"], self.model())
                 c.execute("INSERT INTO frame_calls(race_id,date,at,fixed_at,payload) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(race_id) DO NOTHING", (r["id"], r["date"], ok[0]["at"], now.isoformat(), json.dumps(j, ensure_ascii=False))); done.append(r["id"])
             c.commit()
         finally:
@@ -421,16 +422,19 @@ class Frame:
             rows = c.execute("SELECT k.race_id,k.date,k.payload AS call,r.payload AS race FROM frame_calls k JOIN frame_races r USING(race_id) ORDER BY k.date,k.race_id").fetchall()
         finally:
             c.close()
-        out, wait = [], 0
+        out, axes, wait = [], [], 0
         for x in rows:
             j, r = json.loads(x["call"]), json.loads(x["race"])
-            if j.get("none"): continue
+            if j.get("none") and not j.get("axis"): continue
             if not r.get("pay"): wait += 1; continue
-            es = r.get("entries") or {}; e = es.get(str(j["pick"])) or {}
+            es = r.get("entries") or {}; a = j.get("axis"); ae = es.get(str(a["no"])) or {} if a else {}
+            if a and not re.search("取消|除外", ae.get("out") or ""): axes.append({"id": x["race_id"], "date": x["date"], "venue": r["venue"], "no": r["no"], "axis": a["no"], "waku": a["waku"], "rank": a["rank"], "p": a["p"], "win": a["win"], "place": ae.get("place"), "hit": 1 if (ae.get("place") or 99) <= 3 else 0, "yen": r["pay"].get(str(a["no"]), 0)})
+            if j.get("none"): continue
+            e = es.get(str(j["pick"])) or {}
             mark = lambda ns: [{"no": n, "yen": r["pay"].get(str(n), 0), "hit": 1 if r["pay"].get(str(n)) else 0} for n in ns or [] if not re.search("取消|除外", (es.get(str(n)) or {}).get("out") or "")]
             if re.search("取消|除外", e.get("out") or ""): continue
             yen = r["pay"].get(str(j["pick"]), 0); out.append({"id": x["race_id"], "date": x["date"], "venue": r["venue"], "no": r["no"], **{k: j.get(k) for k in ("waku", "pick", "type", "gap", "level", "win", "pickRank", "z", "rule")}, "risk": mark(j.get("risk")), "buys": mark(j.get("buys")), "place": e.get("place"), "hit": 1 if yen else 0, "yen": yen, "frame": 1 if str(j["waku"]) in ((r.get("wakuPay") or {}).get("pair") or "").split("-") else 0})
-        return {"ok": True, "rows": out, "wait": wait}
+        return {"ok": True, "rows": out, "axes": axes, "wait": wait}
 
     def save(self, z, now):
         at = z["stamp"] or now.isoformat()
