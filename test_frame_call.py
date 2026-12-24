@@ -11,9 +11,9 @@ import frame_call as C
 import frame_feed as F
 import test_frame_feed as T
 
-JS = """import {judge,RULE} from './frame/rules.mjs';import {toHorses} from './frame/nar.mjs';import {MODEL} from './frame/model.mjs';import {runsOf} from './frame/form.mjs';
+JS = """import {judge,risky,RULE} from './frame/rules.mjs';import {toHorses} from './frame/nar.mjs';import {MODEL} from './frame/model.mjs';import {runsOf} from './frame/form.mjs';
 const c=[];for await(const x of process.stdin)c.push(x);const q=JSON.parse(Buffer.concat(c));
-console.log(JSON.stringify({rule:RULE,model:MODEL,runs:q.runs.map(runsOf),out:q.cases.map(x=>{const hs=toHorses(x.race,x.odds),n=hs.filter(h=>!h.scratched&&h.win>=1).length;const j=n>=11?judge(hs,x.odds,x.base,{...MODEL,...x.model}):null;return j&&{waku:j.main.waku,rank:j.main.rank,winRank:j.main.winRank,gap:j.main.gap,type:j.main.type,pick:j.main.pick.no,z:j.main.z,ratio:j.main.ratio,sub:j.main.sub,level:j.level,other:j.sub.waku,win:j.main.pick.win,pickRank:j.main.pick.rank}})}))"""
+console.log(JSON.stringify({rule:RULE,model:MODEL,runs:q.runs.map(runsOf),out:q.cases.map(x=>{const hs=toHorses(x.race,x.odds),n=hs.filter(h=>!h.scratched&&h.win>=1).length;const j=n>=11?judge(hs,x.odds,x.base,{...MODEL,...x.model}):null;const M={...MODEL,...x.model};return j&&{risk:risky(hs,x.odds.waku,M).map(h=>h.no),buys:M.pullHot==null?[]:j.mats.filter(h=>h.pull!=null&&h.pull>=M.pullHot).sort((a,b)=>b.pull-a.pull).map(h=>h.no),waku:j.main.waku,rank:j.main.rank,winRank:j.main.winRank,gap:j.main.gap,type:j.main.type,pick:j.main.pick.no,z:j.main.z,ratio:j.main.ratio,sub:j.main.sub,level:j.level,other:j.sub.waku,win:j.main.pick.win,pickRank:j.main.pick.rank}})}))"""
 
 
 def case(r):
@@ -27,7 +27,7 @@ def case(r):
     if r.random() < .1: odds["waku"] = dict(list(odds["waku"].items())[:9])
     if r.random() < .1: odds["place"] = {}
     base = {k: round(v * r.uniform(.8, 1.3), 1) for k, v in odds["win"].items()} if r.random() < .7 else None
-    model = {"place": [.1, -.2, .01], "um": [.05, .1, .02], "wide": [0, -.1, 0], "source": "試験"} if r.random() < .5 else {}
+    model = {"place": [.1, -.2, .01], "um": [.05, .1, .02], "wide": [0, -.1, 0], "source": "試験", "pullHot": .1} if r.random() < .5 else {}
     return {"race": {"entries": {str(i + 1): {"no": i + 1, "waku": waku[i], "name": f"馬{i}"} for i in range(n)}}, "odds": odds, "base": base, "model": model}
 
 
@@ -45,9 +45,9 @@ class SameAsScreen(unittest.TestCase):
             b = C.judge(x["race"], x["odds"], x["base"], x["model"])
             if a is None: self.assertIsNone(b, i); continue
             got += 1
-            for k in ("waku", "rank", "winRank", "gap", "type", "pick", "sub", "level", "other", "win", "pickRank"): self.assertEqual(a[k], b[k], (i, k))
+            for k in ("waku", "rank", "winRank", "gap", "type", "pick", "sub", "level", "other", "win", "pickRank", "risk", "buys"): self.assertEqual(a[k], b[k], (i, k))
             for k in ("z", "ratio"): self.assertAlmostEqual(a[k], b[k], 2, (i, k))
-        self.assertGreater(got, 150); self.assertGreater(len({a["level"] for a in js["out"] if a}), 2)
+        self.assertGreater(got, 150); self.assertTrue(any(a and a['risk'] for a in js['out']) and any(a and a['buys'] for a in js['out'])); self.assertGreater(len({a["level"] for a in js["out"] if a}), 2)
 
 
 class FixAndScore(T.Store):
@@ -62,7 +62,7 @@ class FixAndScore(T.Store):
         self.run_until(T.T(20, 8)); a = self.f.day()["races"]["20261221-大井-11"]["call"]; self.assertEqual(a["fixed_at"], T.T(20, 7).isoformat()); self.assertIn(a["pick"], range(1, 13)); self.assertLessEqual(a["at"], T.T(20, 7).isoformat())
         self.assertEqual(self.f.score(), {"ok": True, "rows": [], "wait": 1})
         self.files["odds"] = T.odds_zip(scale=.3); self.files["race"] = T.race_zip(done=True); self.run_until(T.T(21, 0)); self.assertEqual(self.f.day()["races"]["20261221-大井-11"]["call"], a)      # 発走後の動きでは変わらない
-        s = self.f.score(); self.assertEqual((len(s["rows"]), s["wait"]), (1, 0)); x = s["rows"][0]; pay = {2: 140, 1: 110, 9: 210}; self.assertEqual((x["pick"], x["yen"], x["hit"]), (a["pick"], pay.get(a["pick"], 0), int(a["pick"] in pay))); self.assertEqual(x["frame"], int(a["waku"] in (1, 2)))
+        s = self.f.score(); self.assertEqual((len(s["rows"]), s["wait"]), (1, 0)); x = s["rows"][0]; pay = {2: 140, 1: 110, 9: 210}; self.assertEqual((x["pick"], x["yen"], x["hit"]), (a["pick"], pay.get(a["pick"], 0), int(a["pick"] in pay))); self.assertEqual([r["hit"] for r in x["risk"]], [int(n in pay) for n in a["risk"]]); self.assertEqual(x["frame"], int(a["waku"] in (1, 2)))
 
     def test_no_call_after_the_start(self):
         self.files = {"race": T.race_zip(), "odds": T.odds_zip(), "month:2026-12": OSError("x")}; self.run_until(T.T(20, 6)); self.now = T.T(20, 11); self.run_until(T.T(20, 20)); self.assertIsNone(self.f.day()["races"]["20261221-大井-11"]["call"])

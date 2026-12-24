@@ -387,9 +387,10 @@ class Frame:
             j, r = json.loads(x["call"]), json.loads(x["race"])
             if j.get("none"): continue
             if not r.get("pay"): wait += 1; continue
-            e = (r.get("entries") or {}).get(str(j["pick"])) or {}
+            es = r.get("entries") or {}; e = es.get(str(j["pick"])) or {}
+            mark = lambda ns: [{"no": n, "yen": r["pay"].get(str(n), 0), "hit": 1 if r["pay"].get(str(n)) else 0} for n in ns or [] if not re.search("取消|除外", (es.get(str(n)) or {}).get("out") or "")]
             if re.search("取消|除外", e.get("out") or ""): continue
-            yen = r["pay"].get(str(j["pick"]), 0); out.append({"id": x["race_id"], "date": x["date"], "venue": r["venue"], "no": r["no"], **{k: j.get(k) for k in ("waku", "pick", "type", "gap", "level", "win", "pickRank", "z", "rule")}, "place": e.get("place"), "hit": 1 if yen else 0, "yen": yen, "frame": 1 if str(j["waku"]) in ((r.get("wakuPay") or {}).get("pair") or "").split("-") else 0})
+            yen = r["pay"].get(str(j["pick"]), 0); out.append({"id": x["race_id"], "date": x["date"], "venue": r["venue"], "no": r["no"], **{k: j.get(k) for k in ("waku", "pick", "type", "gap", "level", "win", "pickRank", "z", "rule")}, "risk": mark(j.get("risk")), "buys": mark(j.get("buys")), "place": e.get("place"), "hit": 1 if yen else 0, "yen": yen, "frame": 1 if str(j["waku"]) in ((r.get("wakuPay") or {}).get("pair") or "").split("-") else 0})
         return {"ok": True, "rows": out, "wait": wait}
 
     def save(self, z, now):

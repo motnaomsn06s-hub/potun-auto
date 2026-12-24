@@ -1,4 +1,4 @@
-// 進化版の係数決めと検証。試すのは README の8つだけ（結果を見る前に固定）。着順を使って決めるのは指数の重みだけで、前半だけを使う
+// 進化版の係数決めと検証。試すのは README の10だけ（結果を見る前に固定）。着順を使って決めるのは指数の重みだけで、前半だけを使う
 import { judge, shape, upsetProb, pulls, materials, place, TYPES, MIN_FIELD } from './rules.mjs';
 import { runners, winProbs, top3Probs } from './frame.mjs';
 import { faults } from './dansou.mjs';
@@ -19,6 +19,7 @@ export function fitExtra(races, model) {
   }
   const out = { ...m }; for (const k of ['place', 'um', 'wide']) if (X[k].length >= 500) out[k] = ols(X[k], Y[k]).map(v => Math.round(v * 1e4) / 1e4);
   if (Y.place.length >= 500) out.placeHot = Math.round(quant(Y.place.map((y, i) => Math.exp(y - dot(X.place[i], out.place))), .9) * 100) / 100;
+  if (Y.um.length >= 500) out.pullHot = r3(quant(races.flatMap(r => runners(r.horses).length < MIN_FIELD ? [] : Object.values(pulls(r.horses, { um: r.um, wide: r.wide }, out))), .9));
   if (up.length >= 200) out.upset = [.2, .4, .6, .8].map(q => r3(quant(up, q)));
   return out;
 }
@@ -47,10 +48,10 @@ function adds(rows, f) {
 }
 export const NEW_TESTS = [
   ['see', '「注目」のレースの優勢馬'], ['skip', '「見送り」（乖離0以下）の優勢馬'], ['pull', '馬連・ワイドの買われ方で、3着以内の当たり方が良くなるか'], ['hot', '異常レシオが基準以上の馬'],
-  ['form', '指数で、3着以内の当たり方が良くなるか'], ['formMid', '指数1位で4番人気以下の馬'], ['above', '優勢馬が断層のすぐ上のとき'], ['pick', '優勢馬（6項目で選ぶ）'],
+  ['form', '指数で、3着以内の当たり方が良くなるか'], ['formMid', '指数1位で4番人気以下の馬'], ['above', '優勢馬が断層のすぐ上のとき'], ['pick', '優勢馬（6項目で選ぶ）'], ['buy', '馬連・ワイドで買われている馬'], ['buyMid', '馬連・ワイドで買われている4番人気以下の馬'],
 ];
 const VENUE = ['浦和', '船橋', '大井', '川崎'], self = r => [r], when = f => r => f(r) ? [r] : [];
-const PICKS = m => ({ see: when(r => r.level === 'see'), skip: when(r => r.gap <= 0), hot: r => r.all.filter(h => m.placeHot && h.ratio >= m.placeHot), formMid: r => r.all.filter(h => h.ir === 1 && h.rank >= 4), above: when(r => r.pickPlace?.above), pick: self });
+const PICKS = m => ({ see: when(r => r.level === 'see'), skip: when(r => r.gap <= 0), hot: r => r.all.filter(h => m.placeHot && h.ratio >= m.placeHot), formMid: r => r.all.filter(h => h.ir === 1 && h.rank >= 4), above: when(r => r.pickPlace?.above), pick: self, buy: r => r.all.filter(h => m.pullHot != null && h.pull >= m.pullHot), buyMid: r => r.all.filter(h => m.pullHot != null && h.pull >= m.pullHot && h.rank >= 4) });
 export function verdictNew(x) {
   if (x.a?.ci || x.b?.ci) { const s = c => !c ? 0 : c[0] > 0 ? 1 : c[1] < 0 ? -1 : 0; return !x.a?.ci || !x.b?.ci ? 'short' : s(x.a.ci) && s(x.a.ci) === s(x.b.ci) ? s(x.a.ci) > 0 ? 'plus' : 'minus' : 'none'; }
   return verdictOf(x.a, x.b);

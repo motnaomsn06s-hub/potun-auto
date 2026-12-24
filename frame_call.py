@@ -6,9 +6,9 @@
 import math
 
 RULE = 2                       # frame/rules.mjs の RULE と同じ
-MIN_FIELD, EXTREME, SEE = 11, 90, 1.0
+MIN_FIELD, EXTREME, SEE, GAP = 11, 90, 1.0, 1.3
 MODEL = {"source": "仮", "lambda": 0.65, "top3": [0.76, 0.65], "bias": [0.0735, 0.1065, 0.0271, -0.0118, 0.0478], "sd": [0.0636, -0.0550, -0.0044],
-         "place": [0, 0, 0], "um": [0, 0, 0], "wide": [0, 0, 0]}
+         "place": [0, 0, 0], "um": [0, 0, 0], "wide": [0, 0, 0], "pullHot": None}
 
 
 def _ok(v): return isinstance(v, (int, float)) and math.isfinite(v) and v >= 1
@@ -111,5 +111,6 @@ def judge(race, odds, base=None, model=None):
                 if x is not None and y is not None and abs(x - y) >= 1e-9: score += 1 if x > y else -1
             pick = two[0] if score >= 0 else two[1]
         return {"waku": w, "rank": mr.index(w) + 1, "winRank": wr.index(w) + 1, "gap": wr.index(w) - mr.index(w), "type": kind, "pick": pick, "z": z, "ratio": round(math.exp(raw - mean), 3), "sub": w in gone}
-    a, b = build(mr[1]), build(mr[2]); main, other = (b, a) if b["gap"] > a["gap"] else (a, b)
-    return {**main, "z": round(main["z"], 3), "win": mats[main["pick"]]["win"], "pickRank": mats[main["pick"]]["rank"], "other": other["waku"], "level": "skip" if main["sub"] or main["gap"] <= 0 else "see" if main["z"] >= SEE else "normal", "rule": RULE, "model": m.get("source") or ""}
+    every_frame = {w: build(w) for w in mr}; a, b = every_frame[mr[1]], every_frame[mr[2]]; main, other = (b, a) if b["gap"] > a["gap"] else (a, b)
+    return {**main, "z": round(main["z"], 3), "win": mats[main["pick"]]["win"], "pickRank": mats[main["pick"]]["rank"], "other": other["waku"], "level": "skip" if main["sub"] or main["gap"] <= 0 else "see" if main["z"] >= SEE else "normal", "risk": [h["no"] for h in sorted(hs, key=lambda h: rank[h["no"]]) if rank[h["no"]] <= 3 and not every_frame[h["waku"]]["sub"] and every_frame[h["waku"]]["z"] <= -GAP],
+            "buys": [] if m["pullHot"] is None else sorted((n for n, h in mats.items() if h["pull"] is not None and h["pull"] >= m["pullHot"]), key=lambda n: -mats[n]["pull"]), "rule": RULE, "model": m.get("source") or ""}
