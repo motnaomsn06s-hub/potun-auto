@@ -39,6 +39,11 @@ assert.equal(at(1).base.at, post - 15 * 6e4); assert.equal(at(-20).last.at, post
 const late = pickBoard({ ...r, snaps: r.snaps.slice(4) }, post); assert.deepEqual([late.state, late.late], ['live', true]);
 const v = raceView(r, post - 6e4); assert.equal(v.state, 'done'); assert.ok(v.target && v.judge && v.board && !v.result); assert.equal(v.odds.horses[0].no, 1); assert.equal(v.left, 1); assert.ok(v.mats.find(m => m.no === 9).flow < 0);
 assert.equal(raceView({ ...r, snaps: [] }).state, 'wait'); assert.equal(raceView({ ...r, entries: {} }).state, 'wait');
+// 対象は11頭以上だけ：発売前からの10頭以下、出馬表の取消、オッズから消えた馬、判定のあとの取消のどれでも外れる
+const less = (k, how) => { const x = JSON.parse(JSON.stringify(r)); for (const no of Object.keys(x.entries).slice(0, k)) how(x, no); return raceView(x, post - 6e4, { ...MODEL, axis: { w: [0, 1, 0, 1, 0, 0] } }); };
+const out = (x, no) => { x.entries[no].out = '取消'; }, gone = (x, no) => x.snaps.forEach(s => delete s.odds.win[no]);
+for (const how of [out, gone]) { const e = less(1, how), t = less(2, how); assert.deepEqual([e.runners, e.target, !!e.judge, !!e.axis], [how === out ? 12 : 11, true, true, true]); assert.equal(t.target, false); assert.equal(t.judge, null); }
+assert.equal(raceView({ ...r, snaps: [], entries: Object.fromEntries(Object.entries(r.entries).slice(0, 10)) }).target, false); assert.equal(raceView({ ...r, snaps: [], entries: Object.fromEntries(Object.entries(r.entries).slice(0, 11)) }).target, true);
 const ten = raceView({ ...r, entries: Object.fromEntries(Object.entries(r.entries).slice(0, 10)) }, post); assert.equal(ten.target, false); assert.equal(ten.judge, null);
 
 // 検証：作り物のデータで、効くときだけ「効いた」になる

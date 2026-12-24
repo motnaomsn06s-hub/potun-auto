@@ -431,7 +431,9 @@ class Frame:
             j, r = json.loads(x["call"]), json.loads(x["race"])
             if j.get("none") and not j.get("axis"): continue
             if not r.get("pay"): wait += 1; continue
-            es = r.get("entries") or {}; a = j.get("axis"); ae = es.get(str(a["no"])) or {} if a else {}
+            es = r.get("entries") or {}; a = j.get("axis")
+            if sum(not re.search("取消|除外", e.get("out") or "") for e in es.values()) < frame_call.MIN_FIELD: continue       # 固定のあとの取消で11頭を割ったレースは、画面と同じく数えない
+            ae = es.get(str(a["no"])) or {} if a else {}
             if a and not re.search("取消|除外", ae.get("out") or ""): axes.append({"id": x["race_id"], "date": x["date"], "venue": r["venue"], "no": r["no"], "axis": a["no"], "waku": a["waku"], "rank": a["rank"], "p": a["p"], "grade": a.get("grade"), "win": a["win"], "place": ae.get("place"), "hit": 1 if (ae.get("place") or 99) <= 3 else 0, "yen": r["pay"].get(str(a["no"]), 0)})
             if j.get("none"): continue
             e = es.get(str(j["pick"])) or {}

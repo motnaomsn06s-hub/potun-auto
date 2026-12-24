@@ -5,6 +5,7 @@ import { faults } from './dansou.mjs';
 import { MODEL, GAP } from './model.mjs';
 import { boot, logistic, ols, logit, sig, dot, loss, mean, sum } from './stats.mjs';
 
+const SHOW_MIN = 11;      // 係数は9頭以上のオッズから。成績として数えるのは、画面に出す11頭以上だけ
 // 着順を使わずに、単勝→枠連の対応だけで係数を決める
 export function fitModel(races, source) {
   const use = races.filter(r => r.waku && runners(r.horses).length >= 9);
@@ -101,6 +102,6 @@ export function verdict(a, b, key) {
 export function runReport(rs, split = '2026-10-01', source = '南関') {
   const A = rs.filter(r => r.date < split), B = rs.filter(r => r.date >= split), m = fitModel(A, source);
   if (!m) return { reason: `前半（9月まで）の枠連オッズがあるレースが足りません（100レース以上必要）。` };
-  const a = rowsOf(A, m), b = rowsOf(B, m); if (b.length < 50) return { reason: '後半（10月以降）のレースが足りません（50レース以上必要）。' };
+  const big = r => r.horses.length >= SHOW_MIN, a = rowsOf(A, m).filter(big), b = rowsOf(B, m).filter(big); if (b.length < 50) return { reason: '後半（10月以降）のレースが足りません（50レース以上必要）。' };
   const cal = calibrate(a); return { model: m, a: verify(a, cal), b: verify(b, cal) };
 }

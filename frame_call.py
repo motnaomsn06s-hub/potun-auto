@@ -117,7 +117,7 @@ def judge(race, odds, base=None, model=None):
             "buys": [] if m["pullHot"] is None else sorted((n for n, h in mats.items() if h["pull"] is not None and h["pull"] >= m["pullHot"]), key=lambda n: -mats[n]["pull"]), "rule": RULE, "model": m.get("source") or ""}
 
 
-AXIS_MIN = 9
+AXIS_MIN = MIN_FIELD              # 軸馬も候補枠と同じ11頭以上（frame/axis.mjs の AXIS_MIN と同じ）
 
 
 def _top3(p, l2, l3):

@@ -4,14 +4,15 @@ import { runners, winProbs, top3Probs, frameGaps } from './frame.mjs';
 import { faults } from './dansou.mjs';
 import { MODEL } from './model.mjs';
 import { logistic, logit, sig, dot, mean } from './stats.mjs';
-export const AXIS_MIN = 9;                                       // 枠連が売られ、1枠に2頭以上が入る頭数から
+export const AXIS_MIN = 11;                                      // 画面に出し、成績を数えるのは11頭以上（2026-12-25、本人の決定）
+export const FIT_MIN = 9;                                        // 式の重みを決める材料は、これまでどおり9頭以上（重みは変えない）
 export const HIGH = .85, MID = .7, BACK = -.07;                  // 自信あり＝見込み85%以上で、その馬の枠が枠連でも売れている（裏づけ）。70%未満は見送り
 export const gradeOf = (p, frame) => p >= HIGH && frame > BACK ? 'high' : p >= MID ? 'mid' : 'low';
 export const PARTS = ['base', 'win', 'win2', 'frame', 'down', 'up'];
 const cap = v => Math.min(1.5, Math.max(0, v));
 // 1頭ごとの材料。win＝単勝からの3着内の見込み、frame＝その馬の枠が枠連でどれだけ余計に売れているか（ln）、down／up＝すぐ下・すぐ上の馬とのオッズの開き（ln）
-export function axisRows(horses, board, model = MODEL) {
-  const hs = runners(horses); if (hs.length < AXIS_MIN) return null;
+export function axisRows(horses, board, model = MODEL, min = AXIS_MIN) {
+  const hs = runners(horses); if (hs.length < min) return null;
   const g = frameGaps(horses, board, model); if (!g.ok) return null;
   const t = top3Probs(winProbs(hs), ...model.top3), by = new Map(g.frames.map(f => [f.waku, f])), order = faults(hs).horses, at = new Map(order.map((h, i) => [h.no, i]));
   return hs.map((h, i) => {
@@ -25,7 +26,7 @@ export function axisOf(horses, board, model = MODEL) {
   const all = rows.map(r => ({ ...r, p: sig(dot(r.x, w)) })).sort((a, b) => b.p - a.p || a.rank - b.rank);
   return { ...all[0], f: all[0].x[3], grade: gradeOf(all[0].p, all[0].x[3]), second: all[1], fav: all[0].rank === 1 };
 }
-const items = (races, model) => races.map(r => { const rows = r.waku && r.pay && Object.keys(r.pay).length ? axisRows(r.horses, r.waku, model) : null; if (!rows) return null; const by = new Map(r.horses.map(h => [h.no, h])); return { id: r.id, date: r.date, n: rows.length, rows: rows.map(x => ({ ...x, y: by.get(x.no).place >= 1 && by.get(x.no).place <= 3 ? 1 : 0, yen: r.pay[x.no] || 0 })) }; }).filter(Boolean);
+const items = (races, model) => races.map(r => { const rows = r.waku && r.pay && Object.keys(r.pay).length ? axisRows(r.horses, r.waku, model, FIT_MIN) : null; if (!rows) return null; const by = new Map(r.horses.map(h => [h.no, h])); return { id: r.id, date: r.date, n: rows.length, rows: rows.map(x => ({ ...x, y: by.get(x.no).place >= 1 && by.get(x.no).place <= 3 ? 1 : 0, yen: r.pay[x.no] || 0 })) }; }).filter(Boolean);
 export function fitAxis(races, use = [0, 1, 2, 3, 4, 5]) {
   const flat = races.flatMap(r => r.rows), w = logistic(flat.map(x => use.map(i => x.x[i])), flat.map(x => x.y)), out = [0, 0, 0, 0, 0, 0]; use.forEach((i, k) => { out[i] = Math.round(w[k] * 1e4) / 1e4; }); return out;
 }
@@ -37,16 +38,16 @@ export function tally(rs, total = rs.length) { const n = rs.length, k = rs.filte
 const steps = (rs) => CUTS.map(c => ({ cut: c, ...tally(rs.filter(x => x.p >= c), rs.length) }));
 // 前半の中は「その月より前だけで決めて、その月を当てる」。後半は前半だけで決めた重みで1回だけ当てる
 export function axisReport(races, model, split = '2026-10-01', min = AXIS_MIN) {
-  const all = items(races, model).filter(r => r.n >= min).sort((a, b) => a.id < b.id ? -1 : 1), A = all.filter(r => r.date < split), B = all.filter(r => r.date >= split), ms = [...new Set(A.map(r => r.date.slice(0, 7)))].slice(2);
+  const big = r => r.n >= min, all = items(races, model).sort((a, b) => a.id < b.id ? -1 : 1), A = all.filter(r => r.date < split), B = all.filter(r => r.date >= split), ms = [...new Set(A.map(r => r.date.slice(0, 7)))].slice(2);
   if (A.length < 300 || B.length < 100) return null;
-  const SETS = { win: [0, 1, 2], frame: [0, 1, 2, 3], cliff: [0, 1, 2, 4, 5], core: [0, 1, 2, 3, 4, 5] }, walk = {}, last = {}, weights = {};
+  const SETS = { win: [0, 1, 2], frame: [0, 1, 2, 3], cliff: [0, 1, 2, 4, 5], core: [0, 1, 2, 3, 4, 5] }, walk = {}, last = {}, weights = {}, SB = B.filter(big);
   for (const [k, use] of Object.entries(SETS)) {
-    walk[k] = ms.flatMap(m => { const w = fitAxis(A.filter(r => r.date.slice(0, 7) < m), use); return A.filter(r => r.date.startsWith(m)).map(r => pick(r, w)); });
-    const w = weights[k] = fitAxis(A, use); last[k] = B.map(r => pick(r, w));
+    walk[k] = ms.flatMap(m => { const w = fitAxis(A.filter(r => r.date.slice(0, 7) < m), use); return A.filter(r => r.date.startsWith(m) && big(r)).map(r => pick(r, w)); });
+    const w = weights[k] = fitAxis(A, use); last[k] = SB.map(r => pick(r, w));
   }
-  const fav = rs => rs.map(r => ({ ...r.rows.find(x => x.rank === 1), p: 1 })), WA = A.filter(r => ms.includes(r.date.slice(0, 7))), diff = (a, b) => ({ plus: a.filter((x, i) => x.y > b[i].y).length, minus: a.filter((x, i) => x.y < b[i].y).length });
+  const fav = rs => rs.map(r => ({ ...r.rows.find(x => x.rank === 1), p: 1 })), WA = A.filter(r => ms.includes(r.date.slice(0, 7)) && big(r)), diff = (a, b) => ({ plus: a.filter((x, i) => x.y > b[i].y).length, minus: a.filter((x, i) => x.y < b[i].y).length });
   // 軸馬の枠が枠連でどれだけ売れているかで分ける（見込みと実際の差が出るか）
   const frameBy = v => [['売れていない', x => x.x[3] <= -.07], ['見込みどおり', x => x.x[3] > -.07 && x.x[3] < .05], ['売れている', x => x.x[3] >= .05]].map(([label, f]) => ({ label, high: tally(v.filter(x => x.p >= .85 && f(x))), mid: tally(v.filter(x => x.p >= .7 && x.p < .85 && f(x))), low: tally(v.filter(x => x.p < .7 && f(x))) }));
   const side = (rs, picks) => ({ fav: tally(fav(rs)), ...Object.fromEntries(Object.entries(picks).map(([k, v]) => [k, { ...tally(v), ...diff(v, fav(rs)), steps: steps(v) }])), frameBy: frameBy(picks.core), grades: Object.fromEntries(['high', 'mid', 'low'].map(g => [g, tally(picks.core.filter(x => gradeOf(x.p, x.x[3]) === g), rs.length)])), top: tally(picks.core.filter(x => x.p >= .9 && x.x[3] > BACK), rs.length) });
-  return { w: fitAxis(A), weights, min, from: all[0].date, to: all.at(-1).date, a: side(WA, walk), b: side(B, last), all: { core: { ...tally([...walk.core, ...last.core]), steps: steps([...walk.core, ...last.core]) }, fav: tally([...fav(WA), ...fav(B)]) } };
+  return { w: fitAxis(A), weights, min, from: all[0].date, to: all.at(-1).date, a: side(WA, walk), b: side(SB, last), all: { core: { ...tally([...walk.core, ...last.core]), steps: steps([...walk.core, ...last.core]) }, fav: tally([...fav(WA), ...fav(SB)]) } };
 }

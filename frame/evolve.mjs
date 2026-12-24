@@ -50,6 +50,7 @@ export const NEW_TESTS = [
   ['see', '「注目」のレースの優勢馬'], ['skip', '「見送り」（乖離0以下）の優勢馬'], ['pull', '馬連・ワイドの買われ方で、3着以内の当たり方が良くなるか'], ['hot', '異常レシオが基準以上の馬'],
   ['form', '指数で、3着以内の当たり方が良くなるか'], ['formMid', '指数1位で4番人気以下の馬'], ['above', '優勢馬が断層のすぐ上のとき'], ['pick', '優勢馬（6項目で選ぶ）'], ['buy', '馬連・ワイドで買われている馬'], ['buyMid', '馬連・ワイドで買われている4番人気以下の馬'],
 ];
+const field = r => Object.values(r.entries || {}).filter(e => !/取消|除外/.test(e.out || '')).length;
 const VENUE = ['浦和', '船橋', '大井', '川崎'], self = r => [r], when = f => r => f(r) ? [r] : [];
 const PICKS = m => ({ see: when(r => r.level === 'see'), skip: when(r => r.gap <= 0), hot: r => r.all.filter(h => m.placeHot && h.ratio >= m.placeHot), formMid: r => r.all.filter(h => h.ir === 1 && h.rank >= 4), above: when(r => r.pickPlace?.above), pick: self, buy: r => r.all.filter(h => m.pullHot != null && h.pull >= m.pullHot), buyMid: r => r.all.filter(h => m.pullHot != null && h.pull >= m.pullHot && h.rank >= 4) });
 export function verdictNew(x) {
@@ -65,6 +66,6 @@ export function evolveReport(races, base, split = '2026-10-01') {
   const cal = calib(ra), P = PICKS(model), both = pick => { const x = { all: group([...ra, ...rb], pick, cal), a: group(ra, pick, cal), b: group(rb, pick, cal) }; return { ...x, verdict: verdictOf(x.a, x.b) }; };
   const tests = Object.fromEntries(NEW_TESTS.map(([k]) => { const x = k === 'pull' ? { a: adds(ra, h => h.pull), b: adds(rb, h => h.pull) } : k === 'form' ? { a: adds(ra, h => h.z), b: adds(rb, h => h.z) } : both(P[k]); return [k, { ...x, verdict: verdictNew(x) }]; }));
   const rough = f => [1, 2, 3, 4, 5].map(i => { const s = f.filter(r => r.stars === i); return { n: s.length, upset: s.length ? r1(100 * mean(s.map(r => r.upset))) : null }; });
-  return { model, form, rec, leak, n: ra.length + rb.length, from: ra[0].date, to: rb.at(-1).date, tests, stars: { a: rough(ra), b: rough(rb) }, corner: { a: cornerCheck(A.filter(x => x.race.date >= from)), b: cornerCheck(B) },
+  return { model, form, rec, leak, n: ra.length + rb.length, from: ra[0].date, to: rb.at(-1).date, tests, stars: { a: rough(ra), b: rough(rb) }, corner: { a: cornerCheck(A.filter(x => x.race.date >= from && field(x.race) >= MIN_FIELD)), b: cornerCheck(B.filter(x => field(x.race) >= MIN_FIELD)) },
     types: TYPES.map(label => ({ label, ...both(when(r => r.type === label)) })), gaps: GAPS.map(([label, f]) => ({ label, ...both(when(f)) })), venues: VENUE.map(label => ({ label, ...both(when(r => r.venue === label)) })), levels: [['注目', 'see'], ['ふつう', 'normal'], ['見送り', 'skip']].map(([label, k]) => ({ label, ...both(when(r => r.level === k)) })) };
 }
