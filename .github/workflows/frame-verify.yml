@@ -10,8 +10,11 @@ on:
       offline:
         description: 1 なら保存済みの月だけで計算し、公式には取りに行かない
         required: false
+      lab:
+        description: 研究用の計算（例 frame/lab/a1.py）。保存済みの月だけを読み、結果はログに出すだけ
+        required: false
 concurrency:
-  group: frame-verify
+  group: frame-verify${{ inputs.lab && format('-{0}', inputs.lab) || '' }}
 permissions:
   contents: write
 jobs:
@@ -29,18 +32,30 @@ jobs:
           path: keep
           key: frame-months-${{ github.run_id }}
           restore-keys: frame-months-
+      - name: Lab
+        if: inputs.lab != ''
+        env:
+          LAB: ${{ inputs.lab }}
+        run: |
+          case "$LAB" in
+            frame/lab/*.py) pip install -q numpy scikit-learn lightgbm; python "$LAB" ;;
+            frame/lab/*.mjs) node "$LAB" ;;
+            *) exit 1 ;;
+          esac
       - id: verify
+        if: inputs.lab == ''
         run: node frame/scripts/verify-monthly.mjs "$RUNNER_TEMP/report.json"
         env:
           FRAME_KEEP: ${{ github.workspace }}/keep
           FRAME_SHOW: ${{ inputs.show }}
           FRAME_OFFLINE: ${{ inputs.offline }}
       - uses: actions/cache/save@v4
-        if: always()
+        if: always() && inputs.lab == ''
         with:
           path: keep
           key: frame-months-${{ github.run_id }}
       - name: Save report
+        if: inputs.lab == ''
         run: |
           set -e
           git config user.name github-actions
