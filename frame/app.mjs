@@ -89,7 +89,7 @@ function home() {
 // 全レースが終わった日：発走前に固定した結論だけで、来たかどうかを数える
 function sumUp(vs, d) {
   const q = vs.filter(v => v.result && v.call), ax = q.filter(v => v.axisCall), in3 = (v, no) => v.result.rows.find(x => x.no === no)?.place <= 3, A = ax.filter(v => in3(v, v.axisCall.no)).length, B = q.filter(v => in3(v, v.call.pick)).length;
-  return `<section class="nx"><div class="ph0">${onPhoto({ bright: true, center: word(330, `${d}は`, 34, 700, '#C9BFA6', undefined, 378) + word(384, '全レース終了', 38, 900, WHITE, undefined, 378) })}</div>${q.length ? `<div class="fin"><p>軸馬<b class="n">${A}<small>/${ax.length}</small></b></p><p>優勢の馬<b class="n">${B}<small>/${q.length}</small></b></p></div><p class="note ce">3着以内に来た数。発走3分前に固定した結論だけを数えています。</p>` : ''}</section>`;
+  return `<section class="nx"><div class="ph0">${onPhoto({ bright: true, center: word(330, `${d}は`, 34, 700, '#C9BFA6', undefined, 378) + word(384, '全レース終了', 38, 900, WHITE, undefined, 378) })}</div>${q.length ? `<div class="fin"><p>軸馬<b class="n">${A}<small>/${ax.length}</small></b></p><p>優勢の馬<b class="n">${B}<small>/${q.length}</small></b></p></div><p class="note ce">3着以内に来た数（発走3分前に固定した結論）</p>` : ''}</section>`;
 }
 const RULES = () => `<dl class="ab">${[['候補枠', '枠連合計の2位と3位の枠です。乖離が大きいほうを先に出します。'], ['乖離', '単勝合計の順位から、枠連の順位を引いた数です。+2なら、単勝より枠連で2つ上に売れています。'], ['型', `候補枠の人気上位2頭で分けます。片方の単勝が${EXTREME}倍以上なら片極端型、人気差1以内なら並び型、2なら中間型、3以上なら離れ型。1頭だけの枠は1頭枠です。`], ['優勢の馬', '候補枠の人気上位2頭を、単勝人気・複勝ズレ・複勝シェア・異常レシオ・馬連ワイド・単勝の流れで比べ、多く上回ったほうです。同数なら人気上位です。'], ['判定盤面', '発走15〜3分前のうち、5分前にいちばん近いオッズです。取れる前は最新のオッズで「現在盤面の読み」と出します。'], ['注目・見送り', `乖離が+1以上で、枠連の支持がふだんのばらつきより多ければ「注目」。乖離が0以下か、取消馬のいる枠は「見送り」です。`], ['対象のレース', `${MIN_FIELD}頭以上のレースだけです。${MIN_FIELD - 1}頭以下のレースと、取消で${MIN_FIELD - 1}頭以下になったレースは出しません。`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 
@@ -105,15 +105,15 @@ function oddsCard(v) {
 // 枠の提示：計器、候補枠、乖離、型。下の表は枠連の人気順に8枠を並べたもの
 function frameCard(v) {
   const j = v.judge, f = frameOf(v); if (!j) return wait('枠の提示', v.board ? '枠連のオッズが取得途中です' : '枠連のオッズがありません');
-  const m = j.main, s = j.sub, fr = [...j.frames].sort((a, b) => a.rank - b.rank), c = new Set([m.waku, s?.waku]), p = j.pairs.slice(0, 3);
+  const m = j.main, s = j.sub, p = j.pairs.slice(0, 3);
   return sec('枠の提示', '枠連と単勝の人気のズレ', `<div class="dl">${dial(v, { size: 358, center: reading(f.waku, f.gap, soft(v)) })}</div><p class="key"><span><i class="o"></i>白い輪：単勝からの見込み</span><span><i class="b"></i>外側：枠連で売れすぎ</span></p>
-  <div class="cn">${[m, s].filter(Boolean).map((x, i) => `<div class="${i ? '' : 'on'}">${fw(x.waku, 'm')}<div><small>${i ? 'もう1つの候補枠' : '候補枠'}</small><p><b>${x.waku}枠</b>${chip(x.type, 'ty')}${i ? '' : v.level === 'see' ? chip('注目', 'on') : soft(v) ? chip(m.sub ? '見送り　取消あり' : '見送り') : ''}</p></div>${gapBig(x.gap)}</div>`).join('')}</div>
-  <div class="fb" style="--n:${fr.length}"><div class="fbh"><span></span><span>枠連</span><span>単勝</span><span>乖離</span></div>${fr.map(x => `<div class="${c.has(x.waku) ? 'cd' : ''} ${x.waku === m.waku ? 'on' : ''}">${fw(x.waku)}<b class="n">${x.rank}</b><b class="n">${x.winRank}</b><b class="n g ${x.winRank > x.rank ? 'up' : ''}">${sgn(x.winRank - x.rank)}</b></div>`).join('')}</div><p class="note">枠連の人気順に左から並べています。2位と3位が候補枠です。${m.ratio == null ? '' : `${m.waku}枠の枠連の支持は、単勝からの見込みの<b class="n">${m.ratio.toFixed(2)}</b>倍です。`}${m.sub ? 'この枠に取消の馬がいて、その票が同じ枠の馬に残るため、判定は見送りです。' : ''}</p>
+  <div class="ln">${m.ratio == null ? '' : `<p><small>枠連の支持</small><b class="n">${m.ratio.toFixed(2)}<small>倍</small></b><small>見込み比</small></p>`}<p><small>型</small><b>${m.type}</b><small>${soft(v) ? m.sub ? '取消あり・見送り' : '見送り' : v.level === 'see' ? '注目' : 'ふつう'}</small></p>${s ? `<p><small>もう1つの候補</small><b>${fw(s.waku, 's')}<b class="n">${sgn(s.gap)}</b></b><small>${s.type}</small></p>` : ''}</div>
+  <h3 class="lh3">枠連と単勝の順位</h3>${ladder(j.frames, m.waku, s?.waku)}${m.sub ? '<p class="note">この枠に取消の馬がいます。その票は同じ枠の馬に残るので、判定は見送りです。</p>' : ''}
   <p class="tri"><small>枠連の上位</small>${p.map(x => `<span>${fw(x.a, 's')}${fw(x.b, 's')}<b class="n">${od(x.odds)}</b></span>`).join('')}</p>`, 'fr0');
 }
 function record(type) {
   const t = report?.next?.types?.find(x => x.label === type), a = t?.all; if (!a?.n) return `<div class="rec"><small>${type}の過去成績</small><p class="note">まだ集計できていません。</p></div>`;
-  return `<div class="rec"><small>${type}の過去成績（<b class="n">${a.n}</b>レース・優勢の馬・確定オッズ）</small><div><p>3着内率<b class="n">${a.hit.toFixed(0)}<small>%</small></b></p><p>複勝回収率<b class="n">${a.back.toFixed(0)}<small>%</small></b></p>${a.base == null ? '' : `<p>同じ単勝の馬<b class="n dm">${a.base.toFixed(0)}<small>%</small></b></p>`}</div></div>`;
+  return `<div class="rec"><small>${type}の過去成績（<b class="n">${a.n}</b>レース・確定オッズ）</small><div><p>3着内率<b class="n">${a.hit.toFixed(0)}<small>%</small></b></p><p>複勝回収率<b class="n">${a.back.toFixed(0)}<small>%</small></b></p>${a.base == null ? '' : `<p>同じ単勝の馬<b class="n dm">${a.base.toFixed(0)}<small>%</small></b></p>`}</div></div>`;
 }
 // 結論の中の軸馬。理由は「単勝の人気・枠連との関係・次の馬との断層」の3つだけ
 function axisBlock(v) {
