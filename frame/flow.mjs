@@ -52,7 +52,7 @@ export function flow(horses, entry, rows, { axis = null, pick = null, left = tru
     const e = entry(h.no), k = h.rank != null && h.rank <= 3, x = 77 + i % 2 * 141, y = end + 25 + Math.floor(i / 2) * 30, name = [...e.name].slice(0, 9).join(''), c = k ? WHITE : '#C9BFA6';
     out.push(`<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${EDGE[e.waku]}" stroke-width="1.6" stroke-dasharray="3 2.5"/>`, T(x, y + 5, h.no, 14, 800, WHITE, 'middle', EN), T(x + 15, y + 4, esc(name), 10.5, k ? 900 : 700, c, 'start'));
     if (h.point != null) out.push(T(x + 17.5 + wide(name) * 10.5, y + 5, h.point, 14.5, 800, k ? GOLD : c, 'start', EN));
-    if (k) out.push(`<circle cx="${x - 9.5}" cy="${y - 10}" r="7" fill="${GOLD}" stroke="${INKD}" stroke-width="1.4"/>`, T(x - 9.5, y - 6, h.rank, 11.5, 800, INKD, 'middle', EN));
+    if (k) out.push(`<circle cx="${x - 12}" cy="${y - 10.5}" r="7" fill="${GOLD}" stroke="${INKD}" stroke-width="1.4"/>`, T(x - 12, y - 6.5, h.rank, 11.5, 800, INKD, 'middle', EN));
   }); }
   return `<svg class="tk" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="${left ? '左回り' : '右回り'}・${night ? '夜' : '昼'}。前から予測した並び：${[...known].sort((a, b) => a.t - b.t).map(h => h.no).join('、')}">${out.join('')}</svg>`;
 }
