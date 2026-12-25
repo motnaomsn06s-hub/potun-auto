@@ -1,0 +1,27 @@
+process.on('unhandledRejection', e => { console.log('誤り', e); process.exit(1); }); setTimeout(() => { console.log('誤り 時間切れ'); process.exit(1); }, 170000).unref();
+// 画面の確認用：実際の1日分のデータで、作業中の版をスマホの幅で撮り、画像をログに出す
+import { execSync, spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
+const sh = c => execSync(c, { stdio: ['ignore', 'pipe', 'inherit'] }).toString(), nap = ms => new Promise(r => setTimeout(r, ms)), REF = 'frame-step';
+sh(`git fetch -q --depth 1 origin ${REF} && git worktree add -q -f /tmp/app FETCH_HEAD && gunzip -c frame/lab/report_new.json.gz > /tmp/report.json`); sh('BIG=1 QUIET=1 node frame/lab/y2.mjs');
+const T = { a: ['14:06', 8101], b: ['13:42', 8102], c: ['08:00', 8103], d: ['21:30', 8104] }; const kids = Object.values(T).map(([AT, port]) => spawn('python3', ['frame/lab/shot/day.py', '0', String(port), '/tmp/app'], { stdio: 'inherit', env: { ...process.env, AT } }));
+kids.push(spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run', '--hide-scrollbars', '--remote-debugging-port=9333', '--user-data-dir=/tmp/chrome', 'about:blank'], { stdio: ['ignore', 'ignore', 'inherit'] })); for (let i = 0; i < 40; i++) { await nap(1000); if (await fetch('http://127.0.0.1:9333/json/version').then(r => r.ok, () => false)) break; }
+async function tab(date) {
+  const t = await (await fetch('http://127.0.0.1:9333/json/new?about:blank', { method: 'PUT' })).json(), ws = new WebSocket(t.webSocketDebuggerUrl), wait = new Map(); let id = 0; await new Promise(r => ws.onopen = r);
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { wait.get(m.id)?.(m.result || m.error); wait.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') console.log('JSの誤り', JSON.stringify(m.params.exceptionDetails).slice(0, 400)); };
+  const cmd = (method, params = {}) => new Promise(r => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  await cmd('Page.enable'); await cmd('Runtime.enable'); await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{const D=Date,off=${Date.parse(date)}-D.now();Date=class extends D{constructor(...a){a.length?super(...a):super(D.now()+off)}static now(){return D.now()+off}}}` });
+  return { cmd, async shot(url, name, text, one) { await cmd('Page.navigate', { url }); await nap(2600); if (text) 0 && console.log('文字', name, (await cmd('Runtime.evaluate', { expression: 'document.querySelector("main").innerText' })).result?.value?.replace(/\n+/g, ' | ').slice(0, 1800)); const h = one ? 844 : Math.min(7000, (await cmd('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight' })).result.value), w = (await cmd('Runtime.evaluate', { expression: 'document.documentElement.scrollWidth' })).result.value; if (!one) { await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: h, deviceScaleFactor: 2, mobile: true }); await nap(700); } const s = await cmd('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: 390, height: h, scale: 1 } }); console.log('幅', w, name); await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); for (let i = 0; i < s.data.length; i += 8000) console.log(`PNG ${name} ` + s.data.slice(i, i + 8000)); } };
+}
+const id = x => encodeURIComponent('20261223-' + x);
+try { const t = await tab('2026-12-23T14:06:20+09:00'), u = 'http://127.0.0.1:8101/', ev = async e => (await t.cmd('Runtime.evaluate', { expression: e })).result.value;
+  const state = async () => (await ev(`[...document.querySelectorAll('.mv')].map(n=>[...n.children].map(c=>c.innerText.replace(/\\n+/g,' ')||'なし').join(' ／ ')).join(' ｜ ')+' ｜ 見出し '+(document.querySelector('h1')?.innerText||document.querySelector('.dash')?.innerText)+' ｜ 位置 '+Math.round(scrollY)+' ｜ 幅 '+document.documentElement.scrollWidth`));
+  for (const x of ['浦和-02', '浦和-06', '浦和-07', '浦和-08', '浦和-12', '大井-01', '大井-02']) { await t.cmd('Page.navigate', { url: u + '#/race/' + id(x) }); await nap(1500); console.log('文字', x, await state()); }
+  await t.cmd('Page.navigate', { url: u + '#/race/' + id('浦和-06') }); await nap(1800);
+  const tap = async (sel, foot) => { await ev(`document.querySelector('${sel}').scrollIntoView({block:'center'})`); await nap(200); const p = JSON.parse(await ev(`(()=>{const r=document.querySelector('${sel}').getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2,r.height])})()`)); for (const type of ['touchStart', 'touchEnd']) await t.cmd('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [{ x: p[0], y: p[1] }] : [] }); await nap(1600); console.log('文字 押した', sel, '高さ', p[2], await state()); };
+  await t.cmd('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await tap('.mv.ft .nx1'); await tap('.mv .pv'); await tap('.mv .pv'); await ev('history.back()'); await nap(1200); console.log('文字 戻る', await state());
+  await t.cmd('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await t.shot(u + '#/race/' + id('浦和-04'), 'sA', 1); await t.shot(u + '#/race/' + id('浦和-06'), 'sB', 1); await t.shot(u + '#/race/' + id('浦和-02'), 'sC', 1, true); await t.shot(u + '#/race/' + id('浦和-07'), 'sD', 1, true);
+} catch (e) { console.log('誤り', e.stack); }
+kids.forEach(k => k.kill('SIGKILL')); await new Promise(r => process.stdout.write('\n', r)); await nap(1500); process.exit(0);
