@@ -470,7 +470,7 @@ class Frame:
         return {**d, "now": now.isoformat()}
 
     def view_form(self, rid): return self.cache.get(("form", rid), 600, 86400, lambda: self.form(rid))
-    def view_score(self): return self.cache.get(("score",), 120, 86400, self.score)
+    def view_score(self): return self.cache.get(("score",), 120, 600, self.score)
 
     def _seen(self, d):
         """画面が見られている印。取り込みを譲るためだけに使う"""
