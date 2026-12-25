@@ -46,6 +46,8 @@ const face = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floo
 // 対象は11頭以上だけ。はじめから10頭以下のレースも、取消で10頭以下になったレースも、画面には出さない（記録は残る）
 const isOff = v => v.runners > 0 && !v.target;
 const ended = v => !!v.result || (v.left != null && v.left <= 0);
+// 控えの画面や、しばらく裏にあった画面は、発走より前に取ったデータのことがある。そのときは「記録なし」と決めつけず、最新を取るまで確認中と出す
+const checked = v => !v.post || Date.parse(info.now || 0) >= postMs(db[v.id]), lost = v => checked(v) ? '発走前のオッズを記録できませんでした。' : 'オッズの記録を確認しています。';
 const frameOf = v => { const c = v.call, j = v.judge, m = j?.main, f = c && j?.frames.find(x => x.waku === c.waku); return c ? { waku: c.waku, gap: c.gap, type: c.type, no: c.pick, rank: f?.rank, winRank: f?.winRank } : m ? { waku: m.waku, gap: m.gap, type: m.type, no: m.pick.no, rank: m.rank, winRank: m.winRank } : null; };
 const doneTag = v => { const h = hitOf(v); return h ? `<b class="ok">${h.place}着<small>複勝${h.yen}円</small></b>` : '<b class="ng">3着外</b>'; };
 const chip = (t, c = '') => `<span class="ch ${c}">${t}</span>`;
@@ -73,12 +75,12 @@ function lead1(v) {
   const center = f ? core(f.waku, f.gap, soft(v)) : clockFace(322, 66, 378)(v);
   return `<section class="nx"><a href="${link(v.id)}" aria-label="${v.venue}${v.no}R"><div class="ph0">${onPhoto(f ? { mark: f.waku, sub: subOf(v), soft: soft(v), center } : { label: on ? undefined : at, bright: true, center })}
   <div class="nt"><h1><small>次のレース${on ? `${rough(v.shape.stars)}${v.shape.label}` : ''}</small>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div></div></a>
-  ${on ? `<a href="${link(v.id)}">${board(v, 6)}${two(v)}</a>${v.risk?.length ? `<p class="rs">人気馬に注意　${v.risk.map(h => `${h.no}番（${h.rank}番人気）`).join('・')}</p>` : ''}` : `<p class="wt1">${ended(v) ? '発走前のオッズを記録できませんでした。' : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, db[v.id], true)}`}<a class="more" href="${link(v.id)}"><span>${on ? '全頭のオッズと枠の読みを見る' : '出馬表と指数を見る'}</span></a></section>`;
+  ${on ? `<a href="${link(v.id)}">${board(v, 6)}${two(v)}</a>${v.risk?.length ? `<p class="rs">人気馬に注意　${v.risk.map(h => `${h.no}番（${h.rank}番人気）`).join('・')}</p>` : ''}` : `<p class="wt1">${ended(v) ? lost(v) : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, db[v.id], true)}`}<a class="more" href="${link(v.id)}"><span>${on ? '全頭のオッズと枠の読みを見る' : '出馬表と指数を見る'}</span></a></section>`;
 }
 function row(v) {
   const f = frameOf(v), a = axisIn(v), on = v.state !== 'wait', o = { size: 74, mini: true, no: v.no };
   return `<article class="rw ${v.level || ''}"><a href="${link(v.id)}" aria-label="${v.venue}${v.no}R">${on && v.map?.length ? dial(v, o) : gate(field(v), o)}<div class="r1"><p class="r0"><b class="n">${v.post || '--:--'}</b><span>${v.venue}</span>${on ? `${rough(v.shape.stars)}<small>${v.shape.label}</small>` : `<small>${v.runners}頭${v.dist ? `・ダ${v.dist}m` : ''}</small>`}</p>${on ? chips(v) : `<p class="r9">${esc(v.name || '')}</p>`}${v.risk?.length ? `<p class="ra">人気馬に注意　${v.risk.map(h => h.no + '番').join('・')}</p>` : ''}</div>
-  <div class="r2">${on ? `${f ? `<p>${fw(f.waku, 's')}<b class="n ${f.gap > 0 && !soft(v) ? 'gold' : ''}">${sgn(f.gap)}</b></p>` : ''}${a ? `<p class="${axTone(a)}"><small>軸</small>${cloth(a.no, a.waku, 's')}</p>${v.result ? axDone(v, a).replace(/<small>.*<\/small>/, '') : `<b class="n pc ${axTone(a)}">${pct(a.p)}</b>`}` : ''}` : ended(v) ? '<small>オッズの<br>記録なし</small>' : `<b class="n op">${clock(openMs(v))}</b><small>からオッズ</small>`}</div></a></article>`;
+  <div class="r2">${on ? `${f ? `<p>${fw(f.waku, 's')}<b class="n ${f.gap > 0 && !soft(v) ? 'gold' : ''}">${sgn(f.gap)}</b></p>` : ''}${a ? `<p class="${axTone(a)}"><small>軸</small>${cloth(a.no, a.waku, 's')}</p>${v.result ? axDone(v, a).replace(/<small>.*<\/small>/, '') : `<b class="n pc ${axTone(a)}">${pct(a.p)}</b>`}` : ''}` : ended(v) ? `<small>${checked(v) ? 'オッズの<br>記録なし' : '確認中'}</small>` : `<b class="n op">${clock(openMs(v))}</b><small>からオッズ</small>`}</div></a></article>`;
 }
 function home() {
   const day = Object.values(db).filter(r => r.date === date).map(r => raceView(r, Date.now(), model())), vs = day.filter(v => !isOff(v)).sort((a, b) => (a.post || '99') < (b.post || '99') ? -1 : a.post === b.post ? VENUES.indexOf(a.venue) - VENUES.indexOf(b.venue) : 1), done = v => v.result || !(v.left > -5);
@@ -175,7 +177,7 @@ function race(id) {
   const v = raceView(r, Date.now(), model()), on = v.state !== 'wait';
   if (isOff(v)) return `<header class="tp">${back}</header><p class="dash">${v.venue}${v.no}Rは${MIN_FIELD - 1}頭以下なので、表示していません。</p><a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
   return `<header class="tp">${back}<span>${RELOAD}</span></header><div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>
-  ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? '発走前のオッズを記録できませんでした。' : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
+  ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? lost(v) : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
 }
 
 // ---- 成績
