@@ -172,12 +172,22 @@ function resultCard(v) {
   const x = v.result; if (!x) return ''; const by = new Map((v.odds?.horses || []).map(h => [h.no, h])), rows = allRows ? x.rows : x.rows.slice(0, 3);
   return sec('結果・払戻', '', `<div class="tb">${rows.map(e => { const o = by.get(e.no); return `<div class="fr"><span class="ps"><b class="n">${e.place}</b>着</span><span class="q" style="background:${COLOR[e.waku]};color:${INK[e.waku]}"><b class="n">${e.no}</b><small>${e.waku}枠</small></span><span class="hn2"><b>${esc(e.name)}</b><small>${esc(e.sex || '')}${e.age || ''}　${esc(e.jockey)}${e.kg ? ` ${esc(e.kg)}` : ''}</small><small>${e.bw ? `${e.bw}kg${e.bwd ? `(${esc(e.bwd)})` : ''}` : ''}　${esc(e.trainer || '')}</small></span><span class="tt"><b class="n">${esc(showTime(e.time))}</b><b class="n ${o && o.win < 10 ? 'hot' : 'dm'}">${o ? od(o.win) + '<small>倍</small>' : ''}</b><small>${o ? o.rank + '番人気' : ''}</small></span></div>`; }).join('')}</div>${x.rows.length > 3 ? `<button class="more" data-act="rows"><span>${allRows ? '3着までにする' : '全着順を見る'}</span></button>` : ''}${x.pays ? `<div class="tb py0">${KIND.map((k, i) => x.pays[k]?.length ? `<div class="py p${i}"><b>${k}</b><div>${x.pays[k].map(([c, y, p]) => `<p><b class="n">${esc(c)}</b><b class="n y">${y.toLocaleString()}<small>円</small></b><small>${p ? p + '番人気' : ''}</small></p>`).join('')}</div></div>` : '').join('')}</div>` : ''}`);
 }
+// 前と次のレース。同じ競馬場の中を番号順に進む。画面に出さない10頭以下のレースは飛ばす
+function near(r) {
+  const same = Object.values(db).filter(x => x.date === r.date && x.venue === r.venue && x.id !== r.id && !isOff(raceView(x, Date.now(), model()))).sort((a, b) => a.no - b.no);
+  return { prev: same.findLast(x => x.no < r.no), next: same.find(x => x.no > r.no) };
+}
+const stepLink = (x, k, w) => x ? `<a class="${k}" href="${link(x.id)}" aria-label="${w}のレース ${x.venue}${x.no}R">${k === 'pv' ? ico('M15 5l-7 7 7 7', GOLD, 18) : ''}<span><small>${w}のレース</small><span><b>${x.venue}<b class="n">${x.no}R</b></b><i class="n">${x.post || ''}</i></span></span>${k === 'pv' ? '' : ico('M9 5l7 7-7 7', GOLD, 18)}</a>` : '<span></span>';
+function steps(r, foot) {
+  const { prev, next } = near(r); if (!prev && !next) return '';
+  return `<nav class="mv ${foot ? 'ft' : ''}" aria-label="前後のレースへ">${stepLink(prev, 'pv', '前')}${stepLink(next, 'nx1', '次')}</nav>`;
+}
 function race(id) {
   const back = `<a class="bk" href="#/">${ico('M15 5l-7 7 7 7', GOLD, 20)}レース一覧</a>`, r = db[id]; if (!r) return `<header class="tp">${back}</header><p class="dash">${fresh ? 'このレースのデータがありません。' : '読み込み中…'}</p>`;
   const v = raceView(r, Date.now(), model()), on = v.state !== 'wait';
-  if (isOff(v)) return `<header class="tp">${back}</header><p class="dash">${v.venue}${v.no}Rは${MIN_FIELD - 1}頭以下なので、表示していません。</p><a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
-  return `<header class="tp">${back}<span>${RELOAD}</span></header><div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>
-  ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? lost(v) : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
+  if (isOff(v)) return `<header class="tp">${back}</header>${steps(r)}<p class="dash">${v.venue}${v.no}Rは${MIN_FIELD - 1}頭以下なので、表示していません。</p><a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
+  return `<header class="tp">${back}<span>${RELOAD}</span></header>${steps(r)}<div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>
+  ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? lost(v) : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}${steps(r, true)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
 }
 
 // ---- 成績
