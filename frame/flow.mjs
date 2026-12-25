@@ -10,7 +10,8 @@ export function plan(horses, rows) {
   const on = horses.filter(h => h.known), lo = Math.min(...on.map(h => h.at)), hi = Math.max(lo + .2, ...on.map(h => h.at)), by = new Map((rows || []).map(x => [x.no, x])), known = on.map(h => ({ ...h, t: (h.at - lo) / (hi - lo), rank: by.get(h.no)?.rank ?? null, point: by.get(h.no)?.point ?? null }));
   known.sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.t - b.t || a.no - b.no); let y = 64;
   known.forEach((h, i) => { const k = h.rank != null && h.rank <= 3; h.r = k ? 17.5 - h.rank : h.rank == null ? 12 : Math.max(10.5, 13 - .22 * (i - 3)); h.y = y; y += k ? 42 : 26; if (k && h.rank === 3) y -= 6; h.x = L + (R - L) * h.t; h.zone = zoneOf(h.t); });
-  return { known, rest: horses.filter(h => !h.known), bottom: y };
+  const rest = horses.filter(h => !h.known).map(h => ({ ...h, rank: by.get(h.no)?.rank ?? null, point: by.get(h.no)?.point ?? null })).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.no - b.no);
+  return { known, rest, bottom: y };
 }
 // 右回りか左回りか。公式の「回り」を使い、空のときだけ場と距離で決める（大井は右、ただし1650mは左。ほかの3場は左）
 export const isLeft = r => /^[左右]/.test(r.turn || '') ? r.turn[0] === '左' : r.venue !== '大井' || r.dist === 1650;
@@ -47,6 +48,11 @@ export function flow(horses, entry, rows, { axis = null, pick = null, left = tru
     out.push(`<circle cx="${hx.toFixed(1)}" cy="${y}" r="${h.r}" fill="${COLOR[e.waku]}" stroke="${night && e.waku === 2 ? '#C9BFA6' : INKD}" stroke-width="${k ? 2.4 : 1.4}"/>`, T(hx, y + h.r * .4, h.no, h.r * 1.24, 800, INK[e.waku], 'middle', EN));
     if (k) { const bx = hx + ar * h.r * .92, by = y - h.r * .98; out.push(`<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="8" fill="${GOLD}" stroke="${INKD}" stroke-width="1.4"/>`, T(bx, by + 4.4, h.rank, 13, 800, INKD, 'middle', EN)); }
   }
-  if (rest.length) { out.push(`<rect y="${end + 4}" width="${W}" height="${H - end}" fill="${INKD}"/>`, T(10, end + 29, '近走なし', 11, 700, '#C9BFA6', 'start')); rest.forEach((h, i) => { const e = entry(h.no), x = 82 + i % 2 * 138, y = end + 25 + Math.floor(i / 2) * 30; out.push(`<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${EDGE[e.waku]}" stroke-width="1.6" stroke-dasharray="3 2.5"/>`, T(x, y + 5, h.no, 14, 800, WHITE, 'middle', EN), T(x + 16, y + 4, esc([...e.name].slice(0, 9).join('')), 11, 700, '#C9BFA6', 'start')); }); }
+  if (rest.length) { out.push(`<rect y="${end + 4}" width="${W}" height="${H - end}" fill="${INKD}"/>`, T(10, end + 29, '近走なし', 11, 700, '#C9BFA6', 'start')); rest.forEach((h, i) => {
+    const e = entry(h.no), k = h.rank != null && h.rank <= 3, x = 77 + i % 2 * 141, y = end + 25 + Math.floor(i / 2) * 30, name = [...e.name].slice(0, 9).join(''), c = k ? WHITE : '#C9BFA6';
+    out.push(`<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${EDGE[e.waku]}" stroke-width="1.6" stroke-dasharray="3 2.5"/>`, T(x, y + 5, h.no, 14, 800, WHITE, 'middle', EN), T(x + 15, y + 4, esc(name), 10.5, k ? 900 : 700, c, 'start'));
+    if (h.point != null) out.push(T(x + 17.5 + wide(name) * 10.5, y + 5, h.point, 14.5, 800, k ? GOLD : c, 'start', EN));
+    if (k) out.push(`<circle cx="${x - 9.5}" cy="${y - 10}" r="7" fill="${GOLD}" stroke="${INKD}" stroke-width="1.4"/>`, T(x - 9.5, y - 6, h.rank, 11.5, 800, INKD, 'middle', EN));
+  }); }
   return `<svg class="tk" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="${left ? '左回り' : '右回り'}・${night ? '夜' : '昼'}。前から予測した並び：${[...known].sort((a, b) => a.t - b.t).map(h => h.no).join('、')}">${out.join('')}</svg>`;
 }

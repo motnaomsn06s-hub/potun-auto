@@ -73,7 +73,7 @@ console.log('FRAME SCOPE: すべて通過');
 // 展開予測の図：16頭でも馬どうしの段が重ならず、左右は予測した前後の順のまま
 { const { plan, flow, zoneOf, isLeft, isNight, sunset } = await import('./frame/flow.mjs');
   const hs = Array.from({ length: 16 }, (_, i) => ({ no: i + 1, at: .1 + (i * 7 % 16) * .05, known: i !== 5 && i !== 9 })), rows = hs.map((h, i) => ({ no: h.no, rank: i + 1, point: 70 - i })), p = plan(hs, rows);
-  assert.equal(p.known.length, 14); assert.equal(p.rest.length, 2);
+  assert.equal(p.known.length, 14); assert.deepEqual(p.rest.map(h => [h.no, h.rank, h.point]), [[6, 6, 65], [10, 10, 61]]);   // 近走なしの馬にも指数の順位が付く
   p.known.slice(1).forEach((h, i) => assert.ok(h.y - p.known[i].y >= h.r + p.known[i].r, '段が重なる'));
   const x = [...p.known].sort((a, b) => a.at - b.at).map(h => h.x); assert.deepEqual(x, [...x].sort((a, b) => a - b)); assert.ok(x[0] >= 24 && x.at(-1) <= 332);
   assert.deepEqual([0, .12, .2, .5, 1].map(zoneOf), [0, 0, 1, 2, 3]);
