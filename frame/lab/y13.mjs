@@ -1,0 +1,26 @@
+process.on('unhandledRejection', e => { console.log('誤り', e); process.exit(1); }); setTimeout(() => { console.log('誤り 時間切れ'); process.exit(1); }, 170000).unref();
+// 画面の確認用：実際の1日分のデータで、作業中の版をスマホの幅で撮り、画像をログに出す
+import { execSync, spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
+const sh = c => execSync(c, { stdio: ['ignore', 'pipe', 'inherit'] }).toString(), nap = ms => new Promise(r => setTimeout(r, ms)), REF = 'frame-rest';
+sh(`git fetch -q --depth 1 origin ${REF} && git worktree add -q -f /tmp/app FETCH_HEAD && gunzip -c frame/lab/report_new.json.gz > /tmp/report.json`); sh('BIG=1 QUIET=1 node frame/lab/y2.mjs');
+const T = { a: ['14:06', 8101], b: ['13:42', 8102], c: ['08:00', 8103], d: ['21:30', 8104] }; const kids = Object.values(T).map(([AT, port]) => spawn('python3', ['frame/lab/shot/day.py', '0', String(port), '/tmp/app'], { stdio: 'inherit', env: { ...process.env, AT } }));
+kids.push(spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run', '--hide-scrollbars', '--remote-debugging-port=9333', '--user-data-dir=/tmp/chrome', 'about:blank'], { stdio: ['ignore', 'ignore', 'inherit'] })); for (let i = 0; i < 40; i++) { await nap(1000); if (await fetch('http://127.0.0.1:9333/json/version').then(r => r.ok, () => false)) break; }
+async function tab(date) {
+  const t = await (await fetch('http://127.0.0.1:9333/json/new?about:blank', { method: 'PUT' })).json(), ws = new WebSocket(t.webSocketDebuggerUrl), wait = new Map(); let id = 0; await new Promise(r => ws.onopen = r);
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { wait.get(m.id)?.(m.result || m.error); wait.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') console.log('JSの誤り', JSON.stringify(m.params.exceptionDetails).slice(0, 400)); };
+  const cmd = (method, params = {}) => new Promise(r => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  await cmd('Page.enable'); await cmd('Runtime.enable'); await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{const D=Date,off=${Date.parse(date)}-D.now();Date=class extends D{constructor(...a){a.length?super(...a):super(D.now()+off)}static now(){return D.now()+off}}}` });
+  return { cmd, async shot(url, name, text, one) { await cmd('Page.navigate', { url }); await nap(2600); if (text) 0 && console.log('文字', name, (await cmd('Runtime.evaluate', { expression: 'document.querySelector("main").innerText' })).result?.value?.replace(/\n+/g, ' | ').slice(0, 1800)); const h = one ? 844 : Math.min(7000, (await cmd('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight' })).result.value), w = (await cmd('Runtime.evaluate', { expression: 'document.documentElement.scrollWidth' })).result.value; if (!one) { await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: h, deviceScaleFactor: 2, mobile: true }); await nap(700); } const s = await cmd('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: 390, height: h, scale: 1 } }); console.log('幅', w, name); await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); for (let i = 0; i < s.data.length; i += 8000) console.log(`PNG ${name} ` + s.data.slice(i, i + 8000)); } };
+}
+const day = async p => (await fetch(`http://127.0.0.1:${p}/api/frame/day`)).text();
+try { const old = await day(8103), t = await tab('2026-12-23T14:06:20+09:00'), u = 'http://127.0.0.1:8101/', txt = async () => (await t.cmd('Runtime.evaluate', { expression: 'document.querySelector("main").innerText' })).result.value.replace(/\n+/g, ' ');
+  const cnt = s => ['記録なし', '確認中', 'オッズの記録を確認', '記録できません'].map(k => k + '=' + s.split(k).length).join(' ');
+  await t.cmd('Page.navigate', { url: u }); await nap(2500); const key = (await t.cmd('Runtime.evaluate', { expression: 'Object.keys(localStorage).join()' })).result.value; console.log('文字 控えの名前', key); const k = key.split(',').find(x => /day/.test(x));
+  const cur = (await t.cmd('Runtime.evaluate', { expression: `localStorage.getItem(${JSON.stringify(k)})` })).result.value; const wrap = JSON.parse(cur), o = JSON.parse(old); console.log('文字 控えの形', Object.keys(wrap).join(), '古い控えの時刻', o.now);
+  const put = wrap.races ? o : Object.fromEntries(Object.keys(wrap).map(x => [x, wrap[x]?.races ? o : wrap[x]]));
+  await t.cmd('Runtime.evaluate', { expression: `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(JSON.stringify(put))})` });
+  await t.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `{const f=fetch;window.go=null;const p=new Promise(r=>window.go=r);window.fetch=async(...a)=>{if(String(a[0]).includes('/api/frame/day'))await p;return f(...a)}}` });
+  await t.cmd('Page.reload'); await nap(1800); const a = await txt(); console.log('文字 最新を待つ間', cnt(a), a.slice(0, 500)); await t.cmd('Runtime.evaluate', { expression: 'window.go()' }); await nap(1500); const b = await txt(); console.log('文字 最新が来たあと', cnt(b), b.slice(0, 500));
+} catch (e) { console.log('誤り', e.stack); }
+kids.forEach(k => k.kill('SIGKILL')); await new Promise(r => process.stdout.write('\n', r)); await nap(1500); process.exit(0);
