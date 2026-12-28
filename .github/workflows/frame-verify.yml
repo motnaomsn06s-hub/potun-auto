@@ -45,6 +45,12 @@ jobs:
           path: wide
           key: wide-months-${{ github.run_id }}
           restore-keys: wide-months-
+      - uses: actions/cache/restore@v4
+        if: startsWith(inputs.lab, 'frame/lab/z7')
+        with:
+          path: shotodds
+          key: shot-odds-${{ github.run_id }}
+          restore-keys: shot-odds-
       - name: Lab
         if: inputs.lab != ''
         env:
@@ -61,10 +67,15 @@ jobs:
           path: late
           key: late-odds-${{ github.run_id }}
       - uses: actions/cache/save@v4
-        if: always() && (inputs.lab == 'frame/lab/z2.py' || inputs.lab == 'frame/lab/z3.py')
+        if: always() && (inputs.lab == 'frame/lab/z2.py' || inputs.lab == 'frame/lab/z3.py' || inputs.lab == 'frame/lab/z8.py')
         with:
           path: wide
           key: wide-months-${{ github.run_id }}
+      - uses: actions/cache/save@v4
+        if: always() && startsWith(inputs.lab, 'frame/lab/z7')
+        with:
+          path: shotodds
+          key: shot-odds-${{ github.run_id }}
       - id: verify
         if: inputs.lab == ''
         run: node frame/scripts/verify-monthly.mjs "$RUNNER_TEMP/report.json"
