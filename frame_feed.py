@@ -8,8 +8,11 @@
 DBは frame_ で始まる表を足すだけで、以前からの表は読み書きしない。
 """
 import csv
+import gzip
+import hashlib
 import io
 import json
+import os
 import re
 import threading
 import time
@@ -34,7 +37,8 @@ CREATE INDEX IF NOT EXISTS frame_races_date ON frame_races(date);
 CREATE TABLE IF NOT EXISTS frame_odds(race_id TEXT,at TEXT,payload TEXT,PRIMARY KEY(race_id,at));
 CREATE TABLE IF NOT EXISTS frame_state(k TEXT PRIMARY KEY,v TEXT);
 CREATE TABLE IF NOT EXISTS frame_calls(race_id TEXT PRIMARY KEY,date TEXT,at TEXT,fixed_at TEXT,payload TEXT);
-CREATE TABLE IF NOT EXISTS frame_runs(horse TEXT,race_id TEXT,date TEXT,payload TEXT,PRIMARY KEY(horse,race_id))
+CREATE TABLE IF NOT EXISTS frame_runs(horse TEXT,race_id TEXT,date TEXT,payload TEXT,PRIMARY KEY(horse,race_id));
+CREATE TABLE IF NOT EXISTS frame_away(horse TEXT PRIMARY KEY,date TEXT,venue TEXT)
 """
 
 
@@ -77,7 +81,7 @@ def _rec(s):
 def pair_key(a, b): return f"{min(a, b)}-{max(a, b)}"
 
 
-def _rows(raw, need):
+def _rows(raw, need, every=False):
     head = raw.read(4096)
     try:
         head.decode("utf-8")
@@ -91,12 +95,13 @@ def _rows(raw, need):
     if miss:
         raise ValueError("公式ファイルの列が変わっています：" + "・".join(miss))
     at = {x: i for i, x in enumerate(names)}
-    keep = (line for line in text if line.lstrip('"').startswith(VENUES))
+    keep = (line for line in text if every or line.lstrip('"').startswith(VENUES))
     for c in csv.reader(keep):
         if len(c) < len(need):
             continue
         venue = next((v for v in VENUES if _n(c[at["競馬場"]]).startswith(v)), None)
         day, no = _day(c[at["競走年月日"]]), _num(c[at["レース番号"]], int)
+        if every and not venue: venue = _n(c[at["競馬場"]])
         if venue and day and no and 1 <= no <= 12:
             yield {"venue": venue, "date": day, "no": no}, (lambda k, c=c: c[at[k]] if k in at and at[k] < len(c) else "")
 
@@ -120,8 +125,8 @@ KEYS = ["競馬場", "競走年月日", "レース番号"]
 
 
 def read_zip(data, name=""):
-    """公式ZIP → {"races": {id: {...}}, "stamp": ISO時刻 or None, "kinds": set, "bets": set}"""
-    races, kinds, bets = {}, set(), set()
+    """公式ZIP → {"races": {id: {...}}, "stamp": ISO時刻 or None, "kinds": set, "bets": set, "away": {馬名: [日付, 場]}}"""
+    races, kinds, bets, away = {}, set(), set(), {}
 
     def race(b):
         rid = f"{b['date'].replace('-', '')}-{b['venue']}-{b['no']:02d}"
@@ -140,7 +145,11 @@ def read_zip(data, name=""):
                     for b, g in _rows(raw, KEYS + ["発走時刻", "距離"]):
                         race(b).update(post=_hm(g("発走時刻")), name=_n(g("レース名")), dist=_num(g("距離"), int), going=_n(g("馬場")), turn=_n(g("回り")), corner=next((x for x in (_n(g(f"コーナー通過順{i}")) for i in range(8, 0, -1)) if x), None), corners=[x for x in (_n(g(f"コーナー通過順{i}")) for i in range(1, 9)) if x], weather=_n(g("天候")), field=_num(g("頭数"), int))
                 elif "horselist" in base:
-                    for b, g in _rows(raw, KEYS + ["枠番", "馬番", "馬名"]):
+                    for b, g in _rows(raw, KEYS + ["枠番", "馬番", "馬名"], True):
+                        if b["venue"] not in VENUES:                 # 南関の外は、どこの馬かを見分けるために名前と日付だけ使う
+                            name = _n(g("馬名"))
+                            if name and "帯広" not in b["venue"] and not _n(g("調教師所属")).startswith("JRA") and b["date"] > away.get(name, [""])[0]: away[name] = [b["date"], b["venue"]]
+                            continue
                         no, waku = _num(g("馬番"), int), _num(g("枠番"), int)
                         if not no or not waku or not 1 <= no <= 18 or not 1 <= waku <= 8:
                             continue
@@ -181,7 +190,7 @@ def read_zip(data, name=""):
     if not kinds:
         raise ValueError("公式の「レース情報」「オッズ情報」のZIPではありません")
     m = re.search(r"(?:^|[/\"=])(?:\d{8}|\d{6})_(\d{10})\d*_", name or "")
-    return {"races": races, "stamp": datetime.fromtimestamp(int(m[1]), JST).isoformat() if m else None, "kinds": kinds, "bets": bets}
+    return {"races": races, "stamp": datetime.fromtimestamp(int(m[1]), JST).isoformat() if m else None, "kinds": kinds, "bets": bets, "away": away}
 
 
 # ---------------------------------------------------------------- 終わったレース → 馬ごとの1走（frame/form.mjs の runsOf と同じ）
@@ -209,6 +218,26 @@ def runs_of(r):
     r2 = lambda v: None if v is None else round(v + 1e-9, 2)
     return [(e["name"], {"d": r["date"], "v": r["venue"], "r": r["no"], "m": r.get("dist"), "g": r.get("going") or "", "f": len(es), "p": e["place"], "b": r2(_sec(e.get("time")) - win) if _sec(e.get("time")) and win else None,
                          "s": r2(a[e["no"]]) if len(cs) > 1 and e["no"] in a else None, "c": r2(z.get(e["no"])), "l": l3.index(e["last3f"]) + 1 if e.get("last3f") else None, "j": e.get("jockey") or ""}) for e in es]
+
+
+# ---------------------------------------------------------------- 転入馬と中央所属の馬を見分ける
+AWAY_DAYS = 400                 # 近走と同じ期間（frame/form.mjs の OLD）
+NEWCOMER = 3                    # 南関で走ったのが3回までなら、転入して間もない馬とみる
+AWAY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frame_away.json.gz")
+
+
+def away_key(name): return hashlib.sha1(name.encode()).hexdigest()[:10]
+
+
+def moved(e, venue, seen, away):
+    """1頭の {"w": どこの馬か, "n": 南関での近走の数}。ふつうの南関の馬と新馬は None。
+    seen＝その日より前400日の南関での走り（場の名前）、away＝同じ期間に南関の外の地方競馬場で走ったか。
+    公式の出馬表の全成績には中央の走りも入るので、地方のどこでも見つからない分を中央とみる。"""
+    n, total, here = len(seen), sum((e.get("rec") or [None])[0] or []), sum((e.get("rec") or [None, None])[1] or [])
+    if (e.get("trainer") or "").startswith("JRA"): return {"w": "所属", "n": n}
+    if not total or n > NEWCOMER or total <= n: return None
+    if here > seen.count(venue): return None if n else {"w": "休み明け", "n": 0}
+    return {"w": "他地区" if away else "中央", "n": n}
 
 
 def month_due(now, posts, state):
@@ -380,7 +409,7 @@ class Frame:
         try:
             z = read_zip(*self.fetch("month:" + k)); c = self.con()
             try:
-                n = self._runs(c, *z["races"].values()); self._set(c, "month_ok_" + k, now.isoformat()); c.commit()
+                n = self._runs(c, *z["races"].values()); self._gone(c, z["away"]); self._set(c, "month_ok_" + k, now.isoformat()); c.commit()
             finally:
                 c.close()
             return f"month:{k}:OK {n}"
@@ -396,6 +425,46 @@ class Frame:
             c.execute("INSERT INTO frame_runs(horse,race_id,date,payload) VALUES " + ",".join(["(%s,%s,%s,%s)"] * len(q)) + " ON CONFLICT(horse,race_id) DO NOTHING", [v for x in q for v in x])
         return len(rows)
 
+    @staticmethod
+    def _gone(c, away):
+        rows = [(k, d, v) for k, (d, v) in away.items()]
+        for i in range(0, len(rows), 200):
+            q = rows[i:i + 200]
+            c.execute("INSERT INTO frame_away(horse,date,venue) VALUES " + ",".join(["(%s,%s,%s)"] * len(q)) + " ON CONFLICT(horse) DO UPDATE SET date=EXCLUDED.date,venue=EXCLUDED.venue WHERE frame_away.date<EXCLUDED.date", [v for x in q for v in x])
+
+    def _aways(self):
+        """南関の外で走った馬の控え（{馬名の印: 最後に走った月}）。公開前の分を1つのファイルにまとめてある"""
+        if getattr(self, "_away", None) is None:
+            try:
+                with gzip.open(AWAY_FILE, "rt", encoding="utf-8") as f: self._away = {k: m for m, v in json.load(f).items() for k in v.split()}
+            except (OSError, ValueError): self._away = {}
+        return self._away
+
+    def view_moves(self, date):
+        """その日の {レース: {馬番: 転入・中央所属}}。取れなくても、画面と結論の固定は止めない"""
+        def make():
+            c = self.con()
+            try: return self.moves(c, [json.loads(x["payload"]) for x in c.execute("SELECT payload FROM frame_races WHERE date=%s", (date,)).fetchall()])
+            finally: c.close()
+        try: return self.cache.get(("mv", date), 300, 3600, make)
+        except Exception: return {}
+
+    def moves(self, c, rs):
+        """レースごとに {馬番: moved の結果}"""
+        names = sorted({e["name"] for r in rs for e in (r.get("entries") or {}).values() if e.get("name")}); runs, away, old = {}, {}, self._aways()
+        for i in range(0, len(names), 200):
+            q = names[i:i + 200]; marks = ",".join(["%s"] * len(q))
+            for x in c.execute(f"SELECT horse,race_id,date FROM frame_runs WHERE horse IN ({marks})", q).fetchall(): runs.setdefault(x["horse"], []).append((x["date"], x["race_id"].split("-")[1]))
+            for x in c.execute(f"SELECT horse,date FROM frame_away WHERE horse IN ({marks})", q).fetchall(): away[x["horse"]] = x["date"]
+        out = {}
+        for r in rs:
+            first = (datetime.fromisoformat(r["date"]) - timedelta(days=AWAY_DAYS)).date().isoformat(); m = out[r["id"]] = {}
+            for no, e in (r.get("entries") or {}).items():
+                last = away.get(e.get("name"), ""); far = first <= last < r["date"] or first[:7] <= old.get(away_key(e.get("name") or ""), "") <= r["date"][:7]
+                x = moved(e, r["venue"], [v for d, v in runs.get(e.get("name"), []) if first <= d < r["date"]], far)
+                if x: m[no] = x
+        return out
+
     def fix(self, rs, now):
         """発走3分前を過ぎたら、その時点の判定盤面で結論を1回だけ保存する。発走後には作らない・書き換えない。"""
         todo = [r for r in rs if r.get("post") and r.get("entries") and 0 < (datetime.fromisoformat(f"{r['date']}T{r['post']}:00+09:00") - now).total_seconds() <= 180]
@@ -408,7 +477,10 @@ class Frame:
                 snaps = [{"at": x["at"], "odds": json.loads(x["payload"])} for x in c.execute("SELECT at,payload FROM frame_odds WHERE race_id=%s ORDER BY at", (r["id"],)).fetchall()]
                 ok = sorted((s for s in snaps if 3 <= left(s) <= 15), key=lambda s: (abs(left(s) - 5), left(s)))
                 if not ok: continue
-                first = next((s for s in snaps if left(s) > left(ok[0])), None); j = frame_call.judge(r, ok[0]["odds"], first and first["odds"]["win"], self.model())
+                first = next((s for s in snaps if left(s) > left(ok[0])), None)
+                for no, x in self.view_moves(r["date"]).get(r["id"], {}).items():
+                    if no in r["entries"]: r["entries"][no]["mv"] = x
+                j = frame_call.judge(r, ok[0]["odds"], first and first["odds"]["win"], self.model())
                 if not j: j = {"level": "skip", "rule": frame_call.RULE, "none": True}
                 j["axis"] = frame_call.axis(r, ok[0]["odds"], self.model())
                 c.execute("INSERT INTO frame_calls(race_id,date,at,fixed_at,payload) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(race_id) DO NOTHING", (r["id"], r["date"], ok[0]["at"], now.isoformat(), json.dumps(j, ensure_ascii=False))); done.append(r["id"])
@@ -473,6 +545,7 @@ class Frame:
                     m = (datetime.fromisoformat(f"{x['date']}T{p['post']}:00+09:00") - datetime.fromisoformat(at)).total_seconds() / 60
                     if -3 <= m <= 20:
                         c.execute("INSERT INTO frame_odds(race_id,at,payload) VALUES(%s,%s,%s) ON CONFLICT(race_id,at) DO NOTHING", (rid, at, json.dumps(odds, ensure_ascii=False)))
+            self._gone(c, z["away"])
             c.commit()
         finally:
             c.close()
@@ -515,11 +588,13 @@ class Frame:
             recorded = c.execute("SELECT COUNT(*) AS n FROM frame_races r WHERE payload LIKE %s AND EXISTS(SELECT 1 FROM frame_odds o WHERE o.race_id=r.race_id)", ('%"pay"%',)).fetchone()["n"]
         finally:
             c.close()
-        races = {}
+        races, mv = {}, self.view_moves(date) if rows else {}
         for x in rows:
             s, last = snaps.get(x["race_id"], []), json.loads(x["latest"]) if x["latest"] else None
             if last and all(y["at"] != last["at"] for y in s): s = sorted(s + [last], key=lambda y: datetime.fromisoformat(y["at"]))
             races[x["race_id"]] = {**json.loads(x["payload"]), "snaps": s, "call": calls.get(x["race_id"])}
+            for no, m in mv.get(x["race_id"], {}).items():
+                if no in (races[x["race_id"]].get("entries") or {}): races[x["race_id"]]["entries"][no]["mv"] = m
         err = st.get("odds_error") or st.get("race_error") or ""
         return {"ok": True, "date": date, "dates": dates, "races": races, "recorded": recorded, "error": err, "odds_ok": st.get("odds_ok"), "race_ok": st.get("race_ok"), "now": self.clock().isoformat()}
 

@@ -37,6 +37,7 @@ def race_zip(day="20261221", post="2010", done=False):
     rows = [["大井", day, 11, post, "特別", '"聖夜特別, 記念"', 1600, "晴", "良", 12] + (["2,1,(3,4),5,6,7,8,9,10,11,12".replace(",", "・"), "2・1・9"] if done else ["", ""]), ["門別", day, 1, "1500", "普通", "対象外", 1200, "晴", "良", 8, "", ""]]
     fin = {2: 1, 1: 2, 9: 3}
     horses = [["大井", day, 11, WAKU[i], "白", i + 1, f"テスト{i + 1}", "◇見習太郎" if i == 0 else "騎手" + str(i), (fin.get(i + 1, i + 5) if done else ""), "", "牝", 4, "54.0", "大井", "調教師" + str(i), 470 + i, "+2", "1:28.0" if done else "", "", 38.1 if done else "", "3-2-1-10", "1-0-0-4", ""] for i in range(12)]
+    horses += [["門別", day, 1, 1, "白", i + 1, n, "騎手", "", "", "牡", 2, "55.0", s, "調教師", 470, "", "", "", "", "1-0-0-0", "1-0-0-0", ""] for i, (n, s) in enumerate([("ヨソノウマ", "北海道"), ("チュウオウノウマ", "JRA")])]
     pay = [["大井", day, 11, "聖夜", 2, 330, 2, 2, 140, 2, 1, 110, 1, 9, 210, 4, 1, 2, '"1,120"', 1]] if done else []
     return zipped({f"{day}_racelist.csv": csv_text(RACELIST, rows), f"{day}_horselist.csv": csv_text(HORSE, horses), f"{day}_payback.csv": csv_text(PAY, pay)})
 
@@ -201,6 +202,24 @@ class Store(unittest.TestCase):
         self.f.init(); self.f.save(F.read_zip(race_zip(day="20261220", done=True)), self.now); self.f.save(F.read_zip(race_zip(done=True)), self.now); self.assertEqual(self.f.day()["dates"], ["2026-12-21", "2026-12-20"])
         f = F.Frame(self.f.con, self.f.fetch, self.f.clock, start="2026-12-21"); d = f.day("2026-12-20"); self.assertEqual((d["date"], d["dates"], list(d["races"])), ("2026-12-21", ["2026-12-21"], ["20261221-大井-11"]))
         self.assertEqual(f.day("2026-12-21")["races"], d["races"]); self.assertEqual(self.keep.execute("SELECT COUNT(*) AS n FROM frame_races").fetchone()["n"], 2); self.assertIsNone(F.Frame(self.f.con, self.f.fetch, self.f.clock, start="2027-01-01").day()["date"])
+
+    def test_horses_from_outside_are_told_apart(self):
+        e = lambda total, here=0, tr="大井・a": {"trainer": tr, "rec": [[total, 0, 0, 0], [here, 0, 0, 0], None]}
+        for x, seen, away, want in [(e(8), [], False, ("中央", 0)), (e(8), [], True, ("他地区", 0)), (e(9), ["川崎"], False, ("中央", 1)), (e(0), [], False, None), (e(3), ["大井"] * 3, False, None), (e(40, 30), ["大井"], False, None),
+                                    (e(74, 8), [], False, ("休み明け", 0)), (e(20), ["川崎"] * 4, False, None), (e(17, 1, "JRA・b"), ["大井"], False, ("所属", 1)), (e(0, 0, "JRA・b"), [], False, ("所属", 0))]:
+            m = F.moved(x, "大井", seen, away); self.assertEqual(m and (m["w"], m["n"]), want, (x, seen, away))
+        z = F.read_zip(race_zip()); self.assertEqual(z["away"], {"ヨソノウマ": ["2026-12-21", "門別"]}); self.assertEqual(list(z["races"]), ["20261221-大井-11"])      # 中央の馬が地方に遠征しただけなら、他地区の馬とはみない
+        f = self.f; f.init(); f._away = {F.away_key("テスト3"): "2026-05", F.away_key("テスト4"): "2025-01"}
+        for d in ("20261201", "20261110"): f.save(F.read_zip(race_zip(day=d)), self.now)
+        self.assertEqual([tuple(x) for x in self.keep.execute("SELECT horse,date FROM frame_away").fetchall()], [("ヨソノウマ", "2026-12-01")])       # 新しいほうの日付だけ残す
+        z = F.read_zip(race_zip()); es = z["races"]["20261221-大井-11"]["entries"]
+        for k, e2 in es.items(): e2["rec"] = [[3, 2, 1, 10], [0, 0, 0, 0], None]
+        es["5"]["name"] = "ヨソノウマ"; es["6"]["trainer"] = "JRA・c"; z["away"] = {}; es["7"]["rec"] = [[0, 0, 0, 0]] * 3; f.save(z, self.now)
+        c = f.con(); c.execute("INSERT INTO frame_runs(horse,race_id,date,payload) VALUES(%s,%s,%s,%s)", ("テスト8", "20261125-船橋-02", "2026-11-25", "{}")); c.execute("INSERT INTO frame_runs(horse,race_id,date,payload) VALUES(%s,%s,%s,%s)", ("テスト9", "20261222-船橋-02", "2026-12-22", "{}")); c.commit(); c.close()
+        got = {k: (x["mv"]["w"], x["mv"]["n"]) if x.get("mv") else None for k, x in f.day()["races"]["20261221-大井-11"]["entries"].items()}
+        self.assertEqual([got[k] for k in ("1", "3", "4", "5", "6", "7", "8", "9")], [("中央", 0), ("他地区", 0), ("中央", 0), ("他地区", 0), ("所属", 0), None, ("中央", 1), ("中央", 0)])
+        self.assertNotIn("mv", self.keep.execute("SELECT payload FROM frame_races WHERE race_id='20261221-大井-11'").fetchone()["payload"])      # 記録には書き込まない
+        f.cache.v.clear(); f.moves = lambda *a: 1 / 0; self.assertEqual(len(f.day()["races"]["20261221-大井-11"]["entries"]), 12)                     # 見分けられなくても画面は出す
 
     def test_only_new_tables(self):
         names = re.findall(r"(?:TABLE IF NOT EXISTS|INTO|FROM|UPDATE|JOIN) (\w+)", Path(F.__file__).read_text(encoding="utf-8"))

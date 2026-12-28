@@ -46,6 +46,12 @@ for (const how of [out, gone]) { const e = less(1, how), t = less(2, how); asser
 assert.equal(raceView({ ...r, snaps: [], entries: Object.fromEntries(Object.entries(r.entries).slice(0, 10)) }).target, false); assert.equal(raceView({ ...r, snaps: [], entries: Object.fromEntries(Object.entries(r.entries).slice(0, 11)) }).target, true);
 const ten = raceView({ ...r, entries: Object.fromEntries(Object.entries(r.entries).slice(0, 10)) }, post); assert.equal(ten.target, false); assert.equal(ten.judge, null);
 
+// 転入馬と中央所属の馬の言葉
+{ const { tagOf, textOf, isFirst, movers, lineOf, noteOf, riskNote, axisNote } = await import('./frame/move.mjs'), m = (w, n) => ({ mv: { w, n } });
+  assert.deepEqual([[], m('中央', 0), m('他地区', 1), m('所属', 0), m('休み明け', 0)].map(e => [tagOf(e), isFirst(e)]), [['', false], ['転入初戦', true], ['転入2戦目', false], ['中央所属', false], ['久しぶり', true]]);
+  assert.equal(textOf(m('中央', 0)), '中央から転入・南関は初めて'); assert.equal(textOf(m('他地区', 2)), '他地区から転入・南関は3戦目'); assert.equal(textOf(m('所属', 1)), '中央所属・南関の近走は1走');
+  const x = { entries: { 3: { no: 3, ...m('所属', 0) }, 6: { no: 6, ...m('中央', 0) }, 7: { no: 7, ...m('中央', 2) }, 8: { no: 8, ...m('中央', 0), out: '取消' }, 9: { no: 9 } } };
+  assert.deepEqual(movers(x).map(e => e.no), [3, 6, 7]); assert.equal(lineOf(x), '中央所属 3番　南関の近走なし 6番'); assert.equal(lineOf({ entries: {} }), ''); assert.ok(noteOf(x).includes('上げて')); assert.ok(riskNote(x, [6, 3]).startsWith('6番も')); assert.equal(riskNote(x, [3]), ''); assert.ok(axisNote(x.entries[3])); assert.equal(axisNote(x.entries[6]), ''); }
 // 検証：作り物のデータで、効くときだけ「効いた」になる
 let seed = 11; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, gauss = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(6.2832 * rnd());
 function make(n, power, day) {
@@ -62,7 +68,7 @@ for (const [power, want] of [[4, 'plus'], [0, 'none']]) {
   assert.equal(verdict(a, b, 'all'), want, `power ${power}: ${JSON.stringify([a.all, b.all])}`); assert.ok(TESTS.every(([k]) => a[k])); assert.equal(a.races, 400);
 }
 assert.ok(runners([{ no: 1, waku: 9, win: 2 }]).length === 0);
-// 対象は南関だけ。画面に中央の話を出さない
+// 対象は南関だけ。画面に中央のレースは出さない（南関に出る中央所属の馬と転入馬の説明だけは move.mjs に置く）
 assert.deepEqual(VENUES, ['浦和', '船橋', '大井', '川崎']);
 for (const f of ['app.mjs', 'view.mjs', 'verify.mjs', 'rules.mjs', 'patterns.mjs', 'waku.mjs', 'index.html']) assert.ok(!/中央|JRA/.test(readFileSync(new URL('./frame/' + f, import.meta.url), 'utf8')), f);
 // 枠理論の図：8枠が左右に1つずつ、候補枠は枠連2位と3位、まん中に乖離

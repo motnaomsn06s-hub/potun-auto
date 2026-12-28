@@ -30,7 +30,7 @@ def case(r):
     if r.random() < .1: odds["place"] = {}
     base = {k: round(v * r.uniform(.8, 1.3), 1) for k, v in odds["win"].items()} if r.random() < .7 else None
     model = {"place": [.1, -.2, .01], "um": [.05, .1, .02], "wide": [0, -.1, 0], "source": "試験", "pullHot": .1} if r.random() < .5 else {"um": [.05, .1, .02], "wide": [0, 0, 0], "pullHot": .1} if r.random() < .5 else {}
-    return {"race": {"entries": {str(i + 1): {"no": i + 1, "waku": waku[i], "name": f"馬{i}"} for i in range(n)}}, "odds": odds, "base": base, "model": model}
+    return {"race": {"entries": {str(i + 1): {"no": i + 1, "waku": waku[i], "name": f"馬{i}", **({"mv": {"w": r.choice(["中央", "他地区", "所属", "休み明け"]), "n": r.choice([0, 0, 1, 2])}} if r.random() < .3 else {})} for i in range(n)}}, "odds": odds, "base": base, "model": model}
 
 
 class SameAsScreen(unittest.TestCase):
@@ -53,6 +53,8 @@ class SameAsScreen(unittest.TestCase):
             got += 1
             for k in ("waku", "rank", "winRank", "gap", "type", "pick", "sub", "level", "other", "win", "pickRank", "risk", "buys"): self.assertEqual(a[k], b[k], (i, k))
             for k in ("z", "ratio"): self.assertAlmostEqual(a[k], b[k], 2, (i, k))
+        flat = [C.judge({"entries": {k: {**e, "mv": None} for k, e in x["race"]["entries"].items()}}, x["odds"], x["base"], x["model"]) for x in cases]; cut = [(x, b, a) for x, b, a in zip(cases, flat, js["out"]) if a and b["risk"] != a["risk"]]
+        self.assertGreater(len(cut), 3); self.assertTrue(all(C.first_run(x["race"]["entries"][str(n)]) for x, b, a in cut for n in set(b["risk"]) - set(a["risk"])))      # 印が消えるのは南関の近走がない馬だけ
         self.assertGreater(got, 150); self.assertTrue(any(a and a['risk'] for a in js['out']) and any(a and a['buys'] for a in js['out'])); self.assertGreater(len({a["level"] for a in js["out"] if a}), 2)
 
 

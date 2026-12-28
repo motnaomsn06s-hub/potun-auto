@@ -26,7 +26,7 @@ export const PARTS = ['着差', '着順', '上がり', '通算', '当場', '当�
 export function features(r, history, jockeys = {}) {
   return Object.values(r.entries || {}).filter(e => !/取消|除外/.test(e.out || '')).sort((a, b) => a.no - b.no).map(e => {
     const runs = past(history?.[e.name], r.date), w = x => .8 ** runs.indexOf(x) * Math.exp(-Math.abs((x.m || r.dist) - r.dist) / 800), g = f => wm(runs.map(x => [f(x), w(x)]));
-    return { no: e.no, name: e.name, n: runs.length, runs, raw: [g(x => x.b == null ? null : -Math.min(x.b, 5) / (x.m || 1400) * 1000), g(x => -pos(x.p, x.f)), g(x => x.l == null ? null : -pos(x.l, x.f)), rate(e.rec?.[0]), rate(e.rec?.[1]), rate(e.rec?.[2]), jockeys[e.jockey] ?? null],
+    return { no: e.no, name: e.name, n: runs.length, trainer: e.trainer || '', total: (e.rec?.[0] || []).reduce((a, x) => a + x, 0), runs, raw: [g(x => x.b == null ? null : -Math.min(x.b, 5) / (x.m || 1400) * 1000), g(x => -pos(x.p, x.f)), g(x => x.l == null ? null : -pos(x.l, x.f)), rate(e.rec?.[0]), rate(e.rec?.[1]), rate(e.rec?.[2]), jockeys[e.jockey] ?? null],
       start: g(x => pos(x.s, x.f)), last: g(x => pos(x.c, x.f)) };
   });
 }
@@ -35,11 +35,14 @@ export function relative(fs) {
   const M = PARTS.map((_, k) => { const v = fs.map(f => f.raw[k]).filter(x => x != null), m = v.length >= 3 ? mean(v) : null, s = m == null ? 0 : Math.sqrt(mean(v.map(x => (x - m) ** 2))); return [m, Math.max(s, 1e-3)]; });
   return fs.map(f => f.raw.map((x, k) => x == null || M[k][0] == null ? 0 : Math.max(-2.5, Math.min(2.5, (x - M[k][0]) / M[k][1]))));
 }
+// 南関の近走がない馬（新馬は別）と中央所属の馬は、南関の走りだけだと低く出すぎる。足りない分を、レース内のばらつきの何倍足すか（過去レースから。オッズは使わない）
+export const LIFT = { first: .6, jra: .5 };
+const lift = f => /^JRA/.test(f.trainer) ? LIFT.jra : !f.n && f.total ? LIFT.first : 0;
 export const FORM = { source: '仮', w: [.35, .3, .15, .3, .15, .1, .3], jockeys: {} };
 export function index(r, history, model = FORM) {
   const fs = features(r, history, model.jockeys); if (fs.length < 5) return null;
   const X = relative(fs), known = fs.filter(f => f.raw.filter(x => x != null).length >= 2).length; if (known < Math.max(5, fs.length * .6)) return null;
-  const s = X.map(x => dot(x, model.w)), m = mean(s), sd = Math.sqrt(mean(s.map(x => (x - m) ** 2))) || 1;
+  const s0 = X.map(x => dot(x, model.w)), m0 = mean(s0), d0 = Math.sqrt(mean(s0.map(x => (x - m0) ** 2))) || 1, s = s0.map((x, i) => x + d0 * lift(fs[i])), m = mean(s), sd = Math.sqrt(mean(s.map(x => (x - m) ** 2))) || 1;
   const rows = fs.map((f, i) => ({ ...f, score: s[i], z: (s[i] - m) / sd, point: Math.round(50 + 10 * (s[i] - m) / sd), good: PARTS.map((p, k) => [p, X[i][k] * model.w[k]]).filter(x => x[1] > .15).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]) })).sort((a, b) => b.score - a.score || a.no - b.no);
   rows.forEach((x, i) => { x.rank = i + 1; }); return { rows, known, n: fs.length };
 }

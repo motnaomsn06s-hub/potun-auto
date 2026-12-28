@@ -11,6 +11,7 @@ import { ladder, COLOR, INK, EDGE } from './waku.mjs';
 import { scope, gate, onPhoto, reading, core, word } from './scope.mjs';
 import { flow, isLeft, isNight } from './flow.mjs';
 import { LOGO } from './logo.mjs';
+import { tagOf, textOf, movers, lineOf, noteOf, riskNote, axisNote, TITLE } from './move.mjs';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav'), sheet = $('#sheet'), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('frame:' + k)) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('frame:' + k, JSON.stringify(v)); } catch { /* 保存できなくても画面は使える */ } };
@@ -59,7 +60,7 @@ const ix = v => { const fm = report?.next?.form, r = past(v); return r && fm ? i
 function board(v, max = 99) {
   const a = axisIn(v), f = frameOf(v), w = f?.waku, bad = new Set((v.risk || []).map(h => h.no)), buy = new Set((v.buys || []).map(h => h.no)), full = max > 20, po = full ? new Map((ix(v)?.rows || []).map(h => [h.no, h.rank])) : null, hs = v.odds.horses, by = db[v.id].entries, cut = max < hs.length - 2 ? max : hs.length, gs = [];
   for (const h of hs.slice(0, cut)) (gs[h.group] ||= []).push(h);
-  const line = g => v.odds.lines[g - 2], tag = h => { const p = placeOf(v, h.no), t = `${a?.no === h.no ? '<em class="jk">軸</em>' : ''}${f?.no === h.no ? '<em class="ys">優勢</em>' : ''}${bad.has(h.no) ? '<em class="bad">注意</em>' : full && buy.has(h.no) ? '<em class="by">馬連</em>' : ''}${p && p <= 3 ? `<em class="pl${p}">${p}着</em>` : ''}`; return t; };
+  const line = g => v.odds.lines[g - 2], ent = no => by[no], tag = h => { const p = placeOf(v, h.no), t = `${a?.no === h.no ? '<em class="jk">軸</em>' : ''}${f?.no === h.no ? '<em class="ys">優勢</em>' : ''}${bad.has(h.no) ? '<em class="bad">注意</em>' : full && buy.has(h.no) ? '<em class="by">馬連</em>' : ''}${tagOf(ent(h.no)) ? `<em class="mv0">${tagOf(ent(h.no))}</em>` : ''}${p && p <= 3 ? `<em class="pl${p}">${p}着</em>` : ''}`; return t; };
   const rest = hs.slice(cut), rg = []; for (const h of rest) (rg[h.group] ||= []).push(h);
   return `<div class="ob ${full ? 'full' : ''}"><div class="oh"><span>人気</span><span>馬番</span><span>馬名</span><span>単勝</span>${full ? '<span>複勝</span>' : ''}<span>断層</span></div>${gs.map((q, g) => `${g > 1 && line(g) ? `<div class="fl ${line(g).level}"><b class="n">${line(g).ratio.toFixed(2)}</b></div>` : ''}<div class="og ${gcls(g)}">${q.map((h, i) => { const e = Object.values(by).find(x => x.no === h.no) || {}; return `<div class="ow ${h.waku === w ? 'cd' : ''}"><span class="n k">${h.rank}</span>${cloth(h.no, h.waku)}<div class="nm"><b>${esc(h.name)}</b>${full ? `<p>${tag(h)}<small>${esc(e.jockey || '')}${po?.get(h.no) ? `　指数${po.get(h.no)}位` : ''}</small></p>` : tag(h)}</div><b class="n od1">${od(h.win)}</b>${full ? `<span class="n pp">${h.pmin ? `${od(h.pmin)}-${od(h.pmax)}` : '―'}</span>` : ''}<span class="n gn">${i ? '' : 'G' + g}</span></div>`; }).join('')}</div>`).join('')}${rest.length ? `<p class="rs1"><small>${cut + 1}番人気から</small>${rg.map((q, g) => `${line(g) && hs[cut - 1].group !== g ? `<i class="${line(g).level}"></i>` : ''}<span class="gc ${gcls(g)}">${q.map(h => `<b class="n ${h.waku === w ? 'cd' : ''}">${h.no}</b>`).join('')}</span>`).join('')}</p>` : ''}</div>`;
 }
@@ -81,7 +82,7 @@ function lead1(v) {
 }
 function row(v) {
   const f = frameOf(v), a = axisIn(v), on = v.state !== 'wait', o = { size: 74, mini: true, no: v.no };
-  return `<article class="rw ${v.level || ''}"><a href="${link(v.id)}" aria-label="${v.venue}${v.no}R">${on && v.map?.length ? dial(v, o) : gate(field(v), o)}<div class="r1"><p class="r0"><b class="n">${v.post || '--:--'}</b><span>${v.venue}</span>${on ? `${rough(v.shape.stars)}<small>${v.shape.label}</small>` : `<small>${v.runners}頭${v.dist ? `・ダ${v.dist}m` : ''}</small>`}</p>${on ? chips(v) : `<p class="r9">${esc(v.name || '')}</p>`}${v.risk?.length ? `<p class="ra">人気馬に注意　${v.risk.map(h => h.no + '番').join('・')}</p>` : ''}</div>
+  return `<article class="rw ${v.level || ''}"><a href="${link(v.id)}" aria-label="${v.venue}${v.no}R">${on && v.map?.length ? dial(v, o) : gate(field(v), o)}<div class="r1"><p class="r0"><b class="n">${v.post || '--:--'}</b><span>${v.venue}</span>${on ? `${rough(v.shape.stars)}<small>${v.shape.label}</small>` : `<small>${v.runners}頭${v.dist ? `・ダ${v.dist}m` : ''}</small>`}</p>${on ? chips(v) : `<p class="r9">${esc(v.name || '')}</p>`}${v.risk?.length ? `<p class="ra">人気馬に注意　${v.risk.map(h => h.no + '番').join('・')}</p>` : ''}${lineOf(db[v.id]) ? `<p class="ra mv1">${lineOf(db[v.id])}</p>` : ''}</div>
   <div class="r2">${on ? `${f ? `<p>${fw(f.waku, 's')}<b class="n ${f.gap > 0 && !soft(v) ? 'gold' : ''}">${sgn(f.gap)}</b></p>` : ''}${a ? `<p class="${axTone(a)}"><small>軸</small>${cloth(a.no, a.waku, 's')}</p>${v.result ? axDone(v, a).replace(/<small>.*<\/small>/, '') : `<b class="n pc ${axTone(a)}">${pct(a.p)}</b>`}` : ''}` : ended(v) ? `<small>${checked(v) ? 'オッズの<br>記録なし' : '確認中'}</small>` : `<b class="n op">${clock(openMs(v))}</b><small>からオッズ</small>`}</div></a></article>`;
 }
 function home() {
@@ -125,7 +126,7 @@ function axisBlock(v) {
   const a = axisIn(v); if (!a) return ''; const g = past3(report?.next?.axis, z => z.grades?.[a.grade]), m = v.judge?.main, bad = (v.risk || []).some(h => h.no === a.no), q = [['単勝', `${a.rank}`, '番人気', 1]];
   if (a.ratio != null) q.push([`枠連での${a.waku}枠`, a.ratio.toFixed(2), '倍', a.f > -.07]); if (a.down != null) q.push(['次の馬との断層', '×' + a.down.toFixed(1), '', a.down >= 1.5]);
   return `<div class="axb ${axTone(a)}"><p class="gr1"><span class="yu">軸馬</span><b>${GRADE[a.grade]}</b></p><div class="pk">${cloth(a.no, a.waku, 'l')}<div><b class="${nameOf(v, a.no).length > 7 ? 'lg9' : ''}">${esc(nameOf(v, a.no))}</b><p class="fx"><span>${m?.pick.no === a.no ? '優勢の馬と同じ' : m?.waku === a.waku ? '候補枠の馬' : `${a.waku}枠`}</span><span>単勝<b class="n">${od(a.win)}</b>倍</span></p></div><p class="xp">${num(pct(a.p).slice(0, -1), '%')}<small>3着内の見込み</small></p></div><div class="x3">${q.map(([l, n, u, k]) => `<p class="${k ? '' : 'no'}"><small>${l}</small>${num(n, u)}</p>`).join('')}</div>
-  <p class="gr2">${bad ? '枠連で売れていない人気馬です' : a.p >= .85 && a.grade !== 'high' ? '見込みは高いが、枠連の裏づけがありません' : g ? `「${GRADE[a.grade]}」は過去${g.n}レースで3着内${g.hit.toFixed(0)}%・回収${g.back.toFixed(0)}%` : ''}</p>${v.result ? `<p class="rz"><span>軸馬の結果</span>${axDone(v, a)}</p>` : ''}</div>`;
+  <p class="gr2">${bad ? '枠連で売れていない人気馬です' : axisNote(db[v.id].entries[a.no]) ? axisNote(db[v.id].entries[a.no]) : a.p >= .85 && a.grade !== 'high' ? '見込みは高いが、枠連の裏づけがありません' : g ? `「${GRADE[a.grade]}」は過去${g.n}レースで3着内${g.hit.toFixed(0)}%・回収${g.back.toFixed(0)}%` : ''}</p>${v.result ? `<p class="rz"><span>軸馬の結果</span>${axDone(v, a)}</p>` : ''}</div>`;
 }
 function verdictCard(v) {
   const j = v.judge, c = v.call; if (!j) return c ? sec('軸馬と結論', '', `<p class="note">発走前に固定した結論は${c.waku}枠・${c.pick}番です。</p>`) : '';
@@ -133,6 +134,11 @@ function verdictCard(v) {
   return `<section class="vd ${v.level || ''}" id="vd"><div class="vk"><b>軸馬と結論</b>${v.level === 'see' ? chip('注目', 'on') : soft(v) ? chip('候補枠は見送り') : ''}</div>${axisBlock(v)}
   <div class="axb ov1"><p class="gr1"><span class="yu">候補枠の優勢の馬</span><b>${m.waku}枠・${m.type}</b></p><div class="pk">${cloth(p.no, p.waku, 'l')}<div><b>${esc(p.name)}</b><p class="fx"><span>${p.rank}番人気</span><span>単勝<b class="n">${od(p.win)}</b>倍</span><span>複勝<b class="n">${od(p.pmin)}-${od(p.pmax)}</b></span></p></div></div>${v.result ? `<p class="rz"><span>優勢の馬の結果</span>${doneTag(v)}</p>` : ''}${record(m.type)}</div>
   <p class="lock">${c ? `${ico('M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z', DIM, 15)}${clock(v.fixedAt)}に固定${same ? '。書き換えません' : `した結論は${c.waku}枠・${c.pick}番`}` : v.result || v.final ? '確定オッズでの計算' : '発走3分前に固定し、結果で自動採点します'}</p></section>`;
+}
+// 南関の外から来た馬。どこの馬か、指数に何が入っていないかを出す（言葉は move.mjs）
+function moveCard(v, r) {
+  const q = movers(r), rk = new Map((v.odds?.horses || []).map(h => [h.no, h.rank])), x = riskNote(r, v.cold || []); if (!q.length) return '';
+  return sec(TITLE, `${q.length}頭`, `<div class="mvs">${q.map(e => `<div>${cloth(e.no, e.waku)}<div><b>${esc(e.name)}</b><small>${textOf(e)}</small></div>${rk.get(e.no) ? `<span><b class="n">${rk.get(e.no)}</b>番人気</span>` : ''}</div>`).join('')}</div><p class="note">${noteOf(r)}${x}</p>`);
 }
 function riskCard(v) {
   if (!v.risk?.length) return ''; const a = report?.a?.weak, b = report?.b?.weak, ok = a?.n && b?.n && verdict(report.a, report.b, 'weak') === 'minus', w = f => ((a[f] * a.n + b[f] * b.n) / (a.n + b.n)).toFixed(0);
@@ -189,7 +195,7 @@ function race(id) {
   const v = raceView(r, Date.now(), model()), on = v.state !== 'wait';
   if (isOff(v)) return `<header class="tp">${back}</header>${steps(r)}<p class="dash">${v.venue}${v.no}Rは${MIN_FIELD - 1}頭以下なので、表示していません。</p><a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
   return `<header class="tp">${back}${reload(isToday(r.date) && !ended(v) && on && v.lastAt && clock(v.lastAt))}</header>${steps(r)}<div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>
-  ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? lost(v) : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}${steps(r, true)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
+  ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? lost(v) : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${moveCard(v, r)}${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + moveCard(v, r) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}${steps(r, true)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
 }
 
 // ---- 成績

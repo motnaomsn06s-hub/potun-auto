@@ -48,7 +48,7 @@ export function flow(horses, entry, rows, { axis = null, pick = null, left = tru
     out.push(`<circle cx="${hx.toFixed(1)}" cy="${y}" r="${h.r}" fill="${COLOR[e.waku]}" stroke="${night && e.waku === 2 ? '#C9BFA6' : INKD}" stroke-width="${k ? 2.4 : 1.4}"/>`, T(hx, y + h.r * .4, h.no, h.r * 1.24, 800, INK[e.waku], 'middle', EN));
     if (k) { const bx = hx + ar * h.r * .92, by = y - h.r * .98; out.push(`<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="8" fill="${GOLD}" stroke="${INKD}" stroke-width="1.4"/>`, T(bx, by + 4.4, h.rank, 13, 800, INKD, 'middle', EN)); }
   }
-  if (rest.length) { out.push(`<rect y="${end + 4}" width="${W}" height="${H - end}" fill="${INKD}"/>`, T(10, end + 29, '近走なし', 11, 700, '#C9BFA6', 'start')); rest.forEach((h, i) => {
+  if (rest.length) { out.push(`<rect y="${end + 4}" width="${W}" height="${H - end}" fill="${INKD}"/>`, T(10, end + 23, '南関の', 11, 700, '#C9BFA6', 'start'), T(10, end + 37, '近走なし', 11, 700, '#C9BFA6', 'start')); rest.forEach((h, i) => {
     const e = entry(h.no), k = h.rank != null && h.rank <= 3, x = 77 + i % 2 * 141, y = end + 25 + Math.floor(i / 2) * 30, name = [...e.name].slice(0, 9).join(''), c = k ? WHITE : '#C9BFA6';
     out.push(`<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${EDGE[e.waku]}" stroke-width="1.6" stroke-dasharray="3 2.5"/>`, T(x, y + 5, h.no, 14, 800, WHITE, 'middle', EN), T(x + 15, y + 4, esc(name), 10.5, k ? 900 : 700, c, 'start'));
     if (h.point != null) out.push(T(x + 17.5 + wide(name) * 10.5, y + 5, h.point, 14.5, 800, k ? GOLD : c, 'start', EN));
