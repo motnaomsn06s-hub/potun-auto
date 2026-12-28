@@ -1,0 +1,3 @@
+// 研究の中間データを、公開のログに読める形で残さないための暗号化（鍵は作業用の手元だけ）
+import { randomBytes, createCipheriv, publicEncrypt } from 'node:crypto'; import { readFileSync } from 'node:fs'; import { gzipSync } from 'node:zlib';
+export function seal(o) { const k = randomBytes(32), iv = randomBytes(12), c = createCipheriv('aes-256-gcm', k, iv), d = Buffer.concat([c.update(gzipSync(typeof o === 'string' || Buffer.isBuffer(o) ? o : JSON.stringify(o), { level: 9 })), c.final(), c.getAuthTag()]); const b = Buffer.concat([publicEncrypt(readFileSync(new URL('./pub.pem', import.meta.url)), k), iv, d]).toString('base64'); for (let i = 0; i < b.length; i += 8000) console.log('SEAL ' + b.slice(i, i + 8000)); console.log('文字 大きさ', b.length); }
