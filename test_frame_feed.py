@@ -168,6 +168,18 @@ class Store(unittest.TestCase):
         while self.now < end: self.f._save_seen(self.now); self.f.step(); self.now += timedelta(seconds=15)
         self.assertLessEqual(len([1 for k, t in self.calls if k.startswith("month:")]), 3)
 
+    def test_a_press_right_after_new_odds_gets_the_new_odds(self):
+        self.files = {"race": race_zip(), "odds": odds_zip()}; last = lambda: self.f.view_day()["odds_ok"]
+        tick = [0.0]; self.f.cache.clock = lambda: tick[0]; seen = []
+        self.f._seen = lambda d: d; self.f.cache._quiet = lambda key, make, job: (self.f.cache.busy.pop(key), job.set())      # 裏の作り直しに頼らなくても新しいこと
+        while self.now < T(20, 8):
+            before = len([1 for k, _ in self.calls if k == "odds"]); self.f.step()
+            if len([1 for k, _ in self.calls if k == "odds"]) > before: seen.append(last()); self.assertEqual(datetime.fromisoformat(seen[-1]), self.now)
+            else: last()
+            self.now += timedelta(seconds=15); tick[0] += 15
+        self.assertGreaterEqual(len(seen), 4)
+        n = len(self.calls); self.assertIsNone(self.f.cache.renew(("day", "2026-01-01"), 150, lambda: self.fail("見られていない日は作り直さない"))); self.assertEqual(len(self.calls), n)
+
     def test_screens_do_not_wait_for_the_database(self):
         t = [0.0]; k = F.Cache(lambda: t[0]); made = []; gate = threading.Event()
         def make(): made.append(1); return len(made)

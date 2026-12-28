@@ -1,5 +1,5 @@
 import { VENUES } from './nar.mjs';
-import { raceView, postMs } from './view.mjs';
+import { raceView, postMs, nextOdds } from './view.mjs';
 import { marketFrames } from './frame.mjs';
 import { compare, PLACE_GAP, EXTREME, MIN_FIELD, TYPES } from './rules.mjs';
 import { TESTS, verdict } from './verify.mjs';
@@ -21,7 +21,9 @@ const pct = (v, d = 0) => (100 * v).toFixed(d) + '%', od = v => v == null ? '―
 const jday = d => { const [, m, x] = d.split('-').map(Number); return [`${m}/${x}`, '日月火水木金土'[new Date(d + 'T00:00:00Z').getUTCDay()]]; };
 const cloth = (no, waku, c = '') => `<span class="c ${c}" style="background:${COLOR[waku]};color:${INK[waku]};border-color:${EDGE[waku]}">${no}</span>`, link = id => '#/race/' + encodeURIComponent(id), num = (v, u = '', c = '') => `<b class="n ${c}">${v}${u ? `<small>${u}</small>` : ''}</b>`;
 const ico = (d, c = WHITE, n = 22) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const RELOAD = `<button class="ib" data-act="reload" aria-label="更新する">${ico('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7', DIM)}</button>`;
+// 更新ボタン。左に、いま画面に出ているオッズの時刻を添える（今日の開催だけ）
+const isToday = d => !!info.now && d === today(info.now), oddsAt = () => info.odds_ok && isToday(today(info.odds_ok)) ? clock(Date.parse(info.odds_ok)) : '';
+const reload = on => `<span class="rl">${on && oddsAt() ? `<small>オッズ<b class="n">${oddsAt()}</b></small>` : ''}<button class="ib" data-act="reload" aria-label="更新する">${ico('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7', DIM)}</button></span>`;
 const h2 = (t, s = '') => `<div class="h"><h2>${t}</h2>${s ? `<p>${s}</p>` : ''}</div>`, sec = (t, s, body, c = '') => `<section class="${c}">${h2(t, s)}${body}</section>`, wait = (t, why = '材料がまだ揃っていません') => `<section>${h2(t)}<p class="none">${why}</p></section>`;
 const rough = (n, k = 1) => `<svg class="rg" width="${26 * k}" height="${16 * k}" viewBox="0 0 26 16" role="img" aria-label="荒れ度 5段階中${n}">${[1, 2, 3, 4, 5].map(i => `<rect x="${(i - 1) * 5.4}" y="${16 - i * 3.2}" width="3.8" height="${i * 3.2}" fill="${i <= n ? n > 3 ? WARN : GOLD : '#39352C'}"/>`).join('')}</svg>`;
 const hitOf = v => { const no = v.call?.pick ?? v.judge?.main.pick.no, e = v.result?.rows.find(x => x.no === no), yen = v.result?.pay?.[no]; return yen ? { no, place: e?.place ?? '―', yen } : null; };
@@ -87,7 +89,7 @@ function home() {
   const [d, w] = date ? jday(date) : ['―', ''], next = vs.find(v => !done(v)), ot = vs.filter(v => v !== next), later = ot.filter(v => !done(v)), past1 = ot.filter(done), hd = (t, n) => `<div class="hd"><h2>${t}</h2><small>${n}レース</small></div>`;
   const head = `<header class="bar">${LOGO}<button class="day" data-act="days" aria-label="開催日を選ぶ"><b class="n">${d}</b>${w}${ico('M7 10l5 5 5-5', DIM, 18)}</button></header>`;
   if (!vs.length) return head + `<div class="ph0">${onPhoto({ bright: true })}</div><p class="dash">${day.length ? `この日は、${MIN_FIELD}頭以上のレースがありません。` : info.now ? '南関のレースがまだ入っていません。<br>開催日の朝8時から自動で入ります。' : '読み込み中…'}</p>`;
-  return head + `${next ? lead1(next) : sumUp(vs, d)}${later.length ? `<div class="hdr">${hd('このあとのレース', later.length)}${RELOAD}</div>${later.map(row).join('')}` : ''}${past1.length ? `<div class="hdr">${hd('終わったレース', past1.length)}${later.length ? '' : RELOAD}</div>${[...past1].reverse().map(row).join('')}` : ''}<p class="note">南関の${MIN_FIELD}頭以上のレースだけです。${info.odds_ok ? `オッズの更新 ${clock(Date.parse(info.odds_ok))}` : ''}</p>`;
+  return head + `${next ? lead1(next) : sumUp(vs, d)}${later.length ? `<div class="hdr">${hd('このあとのレース', later.length)}${reload(isToday(date))}</div>${later.map(row).join('')}` : ''}${past1.length ? `<div class="hdr">${hd('終わったレース', past1.length)}${later.length ? '' : reload(isToday(date) && next)}</div>${[...past1].reverse().map(row).join('')}` : ''}<p class="note">南関の${MIN_FIELD}頭以上のレースだけです。${info.odds_ok ? `オッズの更新 ${clock(Date.parse(info.odds_ok))}` : ''}</p>`;
 }
 // 全レースが終わった日：発走前に固定した結論だけで、来たかどうかを数える
 function sumUp(vs, d) {
@@ -186,7 +188,7 @@ function race(id) {
   const back = `<a class="bk" href="#/">${ico('M15 5l-7 7 7 7', GOLD, 20)}レース一覧</a>`, r = db[id]; if (!r) return `<header class="tp">${back}</header><p class="dash">${fresh ? 'このレースのデータがありません。' : '読み込み中…'}</p>`;
   const v = raceView(r, Date.now(), model()), on = v.state !== 'wait';
   if (isOff(v)) return `<header class="tp">${back}</header>${steps(r)}<p class="dash">${v.venue}${v.no}Rは${MIN_FIELD - 1}頭以下なので、表示していません。</p><a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
-  return `<header class="tp">${back}<span>${RELOAD}</span></header>${steps(r)}<div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>
+  return `<header class="tp">${back}${reload(isToday(r.date) && !ended(v))}</header>${steps(r)}<div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>
   ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? lost(v) : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}${steps(r, true)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
 }
 
@@ -245,25 +247,43 @@ function take(j) {
   db = { ...db, ...j.races }; dates = j.dates; if (auto) { const t = today(j.now); date = dates.includes(t) ? t : j.date; } info = j;
 }
 async function sync() {
-  const id = raceId(), m = /^(\d{4})(\d\d)(\d\d)-/.exec(id || ''), want = m ? `${m[1]}-${m[2]}-${m[3]}` : auto ? null : date; clearTimeout(again);
+  let good = false; const id = raceId(), m = /^(\d{4})(\d\d)(\d\d)-/.exec(id || ''), want = m ? `${m[1]}-${m[2]}-${m[3]}` : auto ? null : date; clearTimeout(again);
   try {
     let j = await ask('/api/frame/day' + (want ? '?date=' + want : '')); take(j); if (!want && date !== j.date) take(j = await ask('/api/frame/day?date=' + date));
-    fresh = true; tries = 0; err = j.error ? `公式のデータを取れませんでした。${j.error}` : ''; if (auto && j.date === date) save('day', j);
+    fresh = true; tries = 0; good = true; err = j.error ? `公式のデータを取れませんでした。${j.error}` : ''; if (auto && j.date === date) save('day', j);
   } catch {
     tries++; if (tries <= 20) again = setTimeout(sync, tries < 4 ? 3000 : 8000);
     err = tries > 20 ? '最新のデータを取れませんでした。少し待って、更新を押してください。' : tries < 2 ? err : info.now ? '前回の画面です。最新のデータを取りに行っています。' : 'サーバーを起こしています。1分ほどかかることがあります。';
   }
-  render(); getForm(raceId() || soon());
+  render(); getForm(raceId() || soon()); return good;
+}
+// 更新を押したとき：回る印と「更新しています」を出し、終わったら何が変わったか、変わらないなら次はいつかを知らせる
+const tip = $('#tip'); let pulling = false, tipOff = 0;
+const say = (t, stay) => { clearTimeout(tipOff); tip.textContent = t; tip.className = t ? 'on' : ''; if (t && !stay) tipOff = setTimeout(() => { tip.className = ''; }, 6000); };
+const soonAt = t => clock(Math.ceil(t / 6e4) * 6e4) + 'ごろ', seenNow = () => { const r = db[raceId()]; return { odds: info.odds_ok, race: info.race_ok, pay: !!r && !!raceView(r, Date.now(), model()).result }; };
+function told(old) {
+  const now = Date.now(), r = db[raceId()], v = r && raceView(r, now, model()), at = oddsAt(), n = nextOdds(Object.values(db).filter(x => isToday(x.date) && x.post).map(postMs), Date.parse(info.odds_ok || 0), now);
+  if (v?.result) return old.pay ? '最新です。このレースは結果まで出ています。' : '結果が出ました。';
+  if (v && ended(v)) return `結果はまだ出ていません。${info.race_ok && isToday(r.date) ? `次は${soonAt(Math.max(now, Date.parse(info.race_ok) + 30 * 6e4))}に取りに行きます。` : ''}`;
+  if (!isToday(r ? r.date : date)) return '最新です。';
+  if (at && info.odds_ok !== old.odds) return `${at}のオッズに更新しました。`;
+  if (!r && info.race_ok !== old.race) return '出馬表と結果を更新しました。';
+  return `${at ? `${at}のオッズが最新です。` : 'オッズはまだ出ていません。'}${n ? `次は${soonAt(n)}に取りに行きます。` : at ? '今日の分は取り終わりました。' : ''}`;
+}
+async function pull() {
+  if (pulling) return; pulling = true; const old = seenNow(), t = Date.now(); document.body.dataset.pull = '1'; say('更新しています', true);
+  const slow = setTimeout(() => say('時間がかかっています。そのままお待ちください', true), 6000), good = await sync(); await new Promise(f => setTimeout(f, Math.max(0, 700 - (Date.now() - t)))); clearTimeout(slow);
+  pulling = false; delete document.body.dataset.pull; if (!good) { err = `更新できませんでした。${oddsAt() ? `${oddsAt()}のオッズのままです。` : ''}自動でもう一度取りに行きます。`; render(); } say(err ? '' : told(old));
 }
 async function syncScore() { try { const j = await (await fetch('/api/frame/score', { cache: 'no-store' })).json(); if (j.ok) { score = j; save('score', j); render(); } } catch { /* 採点がなくても画面は使える */ } }
 async function syncReport() { try { const j = await (await fetch('/api/frame/report')).json(); if (j.report) { report = j.report; save('report', report); render(); } } catch { /* 成績がなくても画面は使える */ } }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const a = b.dataset.act;
   if (b.dataset.date) { date = b.dataset.date; auto = false; panel(); if (raceId()) location.hash = '#/'; render(); sync(); }
-  else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'reload') sync(); else if (a === 'close') panel(); else if (a === 'days') panel(true);
+  else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'reload') pull(); else if (a === 'close') panel(); else if (a === 'days') panel(true);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') panel(); });
-addEventListener('hashchange', () => { err = ''; allRows = allIndex = false; panel(); render(); scrollTo(0, 0); sync(); });
+addEventListener('hashchange', () => { err = ''; if (!pulling) say(''); allRows = allIndex = false; panel(); render(); scrollTo(0, 0); sync(); });
 setInterval(() => { for (const el of document.querySelectorAll('[data-to]')) { const t = (el.dataset.svg ? face : left)(el.dataset.to - Date.now()); if (el.innerHTML !== t) el.innerHTML = t; } }, 1000);
 // 写真は文字と表のあとから。読み終わったら浮かび上がらせる
 addEventListener('load', () => { const s = $('#sky'), i = new Image(); i.onload = () => { s.style.backgroundImage = `url(${i.src})`; s.className = 'on'; }; i.src = new URL('top.webp', import.meta.url).href; });

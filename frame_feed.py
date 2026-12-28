@@ -289,6 +289,15 @@ class Cache:
             with self.lock: self.busy.pop(key, None)
             job.set()
 
+    def renew(self, key, stale, make):
+        """新しいデータが入ったとき、最近見られている画面だけその場で作り直す。更新を押した人に、1つ前のものを返さないため"""
+        with self.lock: hit = self.v.get(key)
+        if not hit or self.clock() - hit[0] >= stale: return      # しばらく見られていなければ、次に開いたときに作る
+        try:
+            x = make()
+            with self.lock: self.v[key] = (self.clock(), x)
+        except Exception: pass
+
     def _quiet(self, *a):
         try: self._run(*a)
         except Exception: pass                                      # 次に開いたときにまた試す
@@ -326,6 +335,7 @@ class Frame:
         rs = [json.loads(x["payload"]) for x in rows]
         when = lambda k: datetime.fromisoformat(st[k]) if st.get(k) else None
         fixed = self.fix(rs, now)
+        if fixed: self._renew(today)
         posts = [datetime.fromisoformat(f"{today}T{r['post']}:00+09:00") for r in rs if r.get("post")]
         kind = "odds" if odds_due(now, posts, when("odds_try")) else "race" if races_due(now, today, when("race_try"), any(not r.get("pay") for r in rs), bool(st.get("race_error")) or not st.get("race_ok","").startswith(today)) else None
         month = None
@@ -355,7 +365,11 @@ class Frame:
             c.commit()
         finally:
             c.close()
+        self._renew(today)
         return kind + (":ERR " + err if err else ":OK")
+
+    def _renew(self, today):
+        for d in (None, today): self.cache.renew(("day", d or ""), 150, lambda d=d: self.day(d))
 
     def month(self, k, now):
         c = self.con()

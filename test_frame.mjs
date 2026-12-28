@@ -86,3 +86,10 @@ console.log('FRAME SCOPE: すべて通過');
   assert.deepEqual(['16:25', '17:00', '18:25', ''].map(post => isNight({ date: '2026-12-25', post })), [false, true, true, false]); assert.ok(!isNight({ date: '2026-06-21', post: '18:25' }));
   assert.ok(!/NaN|undefined/.test(flow(hs, ent, rows, { left: false, night: true, axis: 2, pick: 2 })));
   console.log('展開予測の図: 通過'); }
+
+// 次にオッズを取る時刻：サーバーの決まり（発走15分前、10分前、6分半前から2分前まで）と同じになる
+{ const { nextOdds } = await import('./frame/view.mjs'), M = 6e4, P = 1e9, ago = (now, m) => nextOdds([P], now, P - m * M);
+  assert.equal(ago(null, 60), P - 15.5 * M); assert.equal(ago(P - 15.4 * M, 14), P - 10.5 * M); assert.equal(ago(P - 15.4 * M, 15.6 - .4), P - 10.5 * M);
+  assert.equal(ago(P - 30 * M, 14), P - 14 * M); assert.equal(ago(P - 10.4 * M, 8), P - 6.5 * M); assert.equal(ago(P - 6.4 * M, 6), P - 6.4 * M + 125e3); assert.equal(ago(P - 2.5 * M, 2.2), null); assert.equal(ago(P - 2.5 * M, -5), null);
+  assert.equal(nextOdds([P, P + 35 * M], P - 2.5 * M, P), P + 19.5 * M); assert.equal(nextOdds([], null, 0), null);
+  console.log('次のオッズの時刻: 通過'); }
