@@ -38,6 +38,13 @@ jobs:
           path: late
           key: late-odds-${{ github.run_id }}
           restore-keys: late-odds-
+      # 地方競馬全場の月次レース情報（公式。1つの月は1日1回まで）。転入馬の近走を調べるために残す
+      - uses: actions/cache/restore@v4
+        if: inputs.lab != ''
+        with:
+          path: wide
+          key: wide-months-${{ github.run_id }}
+          restore-keys: wide-months-
       - name: Lab
         if: inputs.lab != ''
         env:
@@ -53,6 +60,11 @@ jobs:
         with:
           path: late
           key: late-odds-${{ github.run_id }}
+      - uses: actions/cache/save@v4
+        if: always() && (inputs.lab == 'frame/lab/z2.py' || inputs.lab == 'frame/lab/z3.py')
+        with:
+          path: wide
+          key: wide-months-${{ github.run_id }}
       - id: verify
         if: inputs.lab == ''
         run: node frame/scripts/verify-monthly.mjs "$RUNNER_TEMP/report.json"
