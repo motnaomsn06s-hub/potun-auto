@@ -52,6 +52,10 @@ const ten = raceView({ ...r, entries: Object.fromEntries(Object.entries(r.entrie
   assert.equal(textOf(m('中央', 0)), '中央から転入・南関は初めて'); assert.equal(textOf(m('他地区', 2)), '他地区から転入・南関は3戦目'); assert.equal(textOf(m('所属', 1)), '中央所属・南関の近走は1走');
   const x = { entries: { 3: { no: 3, ...m('所属', 0) }, 6: { no: 6, ...m('中央', 0) }, 7: { no: 7, ...m('中央', 2) }, 8: { no: 8, ...m('中央', 0), out: '取消' }, 9: { no: 9 } } };
   assert.deepEqual(movers(x).map(e => e.no), [3, 6, 7]); assert.equal(lineOf(x), '中央所属 3番　南関の近走なし 6番'); assert.equal(lineOf({ entries: {} }), ''); assert.ok(noteOf(x).includes('上げて')); assert.ok(riskNote(x, [6, 3]).startsWith('6番も')); assert.equal(riskNote(x, [3]), ''); assert.ok(axisNote(x.entries[3])); assert.equal(axisNote(x.entries[6]), ''); }
+// 展開の動画：一覧に書いたレースにだけボタンが出て、動画と絵がそろっている
+{ const { SIMS, simCard, simOf } = await import('./frame/sim.mjs'), { statSync } = await import('node:fs');
+  for (const [id, v] of Object.entries(SIMS)) { assert.match(id, /^\d{8}-(浦和|船橋|大井|川崎)-\d{2}$/); for (const u of [v.src, v.thumb]) assert.ok(statSync(new URL('.' + u, import.meta.url)).size > 1000, u); const h = simCard(id); assert.ok(h.includes('展開を見る') && h.includes('実際の結果ではありません') && !h.includes('.mp4')); }
+  for (const id of ['20261229-大井-08', '20261229-大井-10', '20261228-大井-09', 'toString', undefined]) { assert.equal(simOf(id), null); assert.equal(simCard(id), ''); } }
 // 検証：作り物のデータで、効くときだけ「効いた」になる
 let seed = 11; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, gauss = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(6.2832 * rnd());
 function make(n, power, day) {

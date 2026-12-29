@@ -11,6 +11,7 @@ import { ladder, COLOR, INK, EDGE } from './waku.mjs';
 import { scope, gate, onPhoto, reading, core, word } from './scope.mjs';
 import { flow, isLeft, isNight } from './flow.mjs';
 import { LOGO } from './logo.mjs';
+import { simCard, openSim } from './sim.mjs';
 import { tagOf, textOf, movers, lineOf, noteOf, riskNote, axisNote, TITLE } from './move.mjs';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav'), sheet = $('#sheet'), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -194,7 +195,7 @@ function race(id) {
   const back = `<a class="bk" href="#/">${ico('M15 5l-7 7 7 7', GOLD, 20)}レース一覧</a>`, r = db[id]; if (!r) return `<header class="tp">${back}</header><p class="dash">${fresh ? 'このレースのデータがありません。' : '読み込み中…'}</p>`;
   const v = raceView(r, Date.now(), model()), on = v.state !== 'wait';
   if (isOff(v)) return `<header class="tp">${back}</header>${steps(r)}<p class="dash">${v.venue}${v.no}Rは${MIN_FIELD - 1}頭以下なので、表示していません。</p><a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
-  return `<header class="tp">${back}${reload(isToday(r.date) && !ended(v) && on && v.lastAt && clock(v.lastAt))}</header>${steps(r)}<div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>
+  return `<header class="tp">${back}${reload(isToday(r.date) && !ended(v) && on && v.lastAt && clock(v.lastAt))}</header>${steps(r)}<div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>${simCard(v.id)}
   ${!on ? `<div class="dl">${gate(field(v), { size: 358, center: clockFace(166, 50)(v) })}</div><p class="wt1">${ended(v) ? lost(v) : `オッズ、断層、枠、軸馬は<b class="n">${openAt(v)}</b>に出ます。`}</p>${moveCard(v, r)}${flowCard(v, r)}${indexCard(v, r)}` : oddsCard(v) + frameCard(v) + verdictCard(v) + riskCard(v) + moveCard(v, r) + compareCard(v) + flowCard(v, r) + indexCard(v, r) + shapeCard(v) + charts(v, r)}${resultCard(v)}${steps(r, true)}<a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
 }
 
@@ -228,7 +229,9 @@ function about() {
   const demo = [[4, 1, 1], [6, 2, 4], [3, 3, 2], [7, 4, 3], [8, 5, 5], [1, 6, 7], [5, 7, 6], [2, 8, 8]].map(([waku, rank, winRank]) => ({ waku, rank, winRank })), q = [['断層', '人気順に見て、すぐ上の馬の1.5倍以上オッズが離れた所です。青い線が1.5倍以上、赤い線が2倍以上です。線で区切った組を、上からG1、G2と呼びます。'], ['レースの荒れ', '単勝オッズから、4番人気以下が2頭以上3着までに来る見込みを出し、5段階で表します。'], ['馬番比較の数字', '複勝ズレは、複勝の支持率から単勝の支持率を引いた数です。異常レシオと馬連・ワイドは、同じ単勝オッズの馬の平均と比べた倍率で、×1.00がふつうです。'], ['軸馬', '3着以内に来る見込みがいちばん高い1頭です。単勝の人気、その枠が枠連でどれだけ売れているか、上下の馬とのオッズ断層から計算します。見込み85%以上で、枠連でも売れていれば「自信あり」、70%未満は「見送り」です。'], ['人気馬に注意', '1〜3番人気なのに、その枠が枠連で売れていない馬です。過去の検証では、同じ単勝の馬より来ていません。'], ['結論の固定', '発走3分前に結論を保存し、あとから書き換えません。結果が出たら自動で採点します。'], ['データ', '地方競馬公式のデータダウンロードだけを、決められた間隔（2分に1回まで）で使います。対象は浦和・船橋・大井・川崎です。']];
   return `<header class="tp"><a class="bk" href="#/">${ico('M15 5l-7 7 7 7', GOLD, 20)}レース一覧</a></header><h1 class="ph">見方と判定ルール</h1><p class="note">同じ枠の馬の人気は、単勝でも枠連でも同じくらいの順位になるはずです。枠連でだけ順位が高い枠には、単勝に出ていない票が入っています。その差が「乖離」です。</p><div class="bx">${ladder(demo, 6, 3)}<p class="note ce">説明用の図です。6枠は単勝4位なのに枠連2位で、乖離は+2です。</p></div>${RULES()}<dl class="ab">${q.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><p class="note">オッズの最終取得 ${info.odds_ok ? clock(Date.parse(info.odds_ok)) : 'まだ'}　出馬表と結果 ${info.race_ok ? clock(Date.parse(info.race_ok)) : 'まだ'}</p><a class="more" href="/potun"><span>前の地方版（全場）を開く</span></a>`;
 }
+let stopSim = null;
 function panel(on) {
+  stopSim?.(); stopSim = null; document.body.classList.remove('lock');
   if (!on) { sheet.hidden = true; sheet.innerHTML = ''; return; }
   sheet.innerHTML = `<button class="shade" data-act="close" aria-label="閉じる"></button><div class="pn" role="dialog" aria-label="開催日を選ぶ"><h2>開催日</h2><div>${dates.map(d => { const [a, b] = jday(d); return `<button data-date="${d}" aria-pressed="${d === date}"><b class="n">${a}</b>${b}</button>`; }).join('') || '<p class="none">まだ記録がありません。</p>'}</div></div>`; sheet.hidden = false;
 }
@@ -287,7 +290,7 @@ async function syncReport() { try { const j = await (await fetch('/api/frame/rep
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const a = b.dataset.act;
   if (b.dataset.date) { date = b.dataset.date; auto = false; panel(); if (raceId()) location.hash = '#/'; render(); sync(); }
-  else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'reload') pull(); else if (a === 'close') panel(); else if (a === 'days') panel(true);
+  else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'reload') pull(); else if (a === 'close') panel(); else if (a === 'days') panel(true); else if (a === 'sim' && db[raceId()]) { panel(); stopSim = openSim(db[raceId()], sheet, () => panel()); document.body.classList.add('lock'); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') panel(); });
 addEventListener('hashchange', () => { err = ''; if (!pulling) say(''); allRows = allIndex = false; panel(); render(); scrollTo(0, 0); sync(); });

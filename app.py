@@ -1580,7 +1580,7 @@ def due(capture=True,maintenance=True,async_capture=False):
 
 # FRAME SCOPE（南関専用）がトップ画面。以前の地方版は /potun にそのまま残す。
 FRAME=Frame(con,model=lambda:(frame_report() or {}).get("model"),start="2026-12-25")  # 本人の希望で、画面に出すのは12/25の開催から
-FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","rules.mjs","patterns.mjs","form.mjs","evolve.mjs","waku.mjs","scope.mjs","flow.mjs","logo.mjs","axis.mjs","move.mjs")}|{"app.css":"text/css","fonts.css":"text/css","icon.png":"image/png","top.webp":"image/webp"}
+FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","rules.mjs","patterns.mjs","form.mjs","evolve.mjs","waku.mjs","scope.mjs","flow.mjs","logo.mjs","axis.mjs","move.mjs","sim.mjs")}|{"app.css":"text/css","fonts.css":"text/css","icon.png":"image/png","top.webp":"image/webp"}
 FRAME_VERSION=re.sub(r"[^0-9a-zA-Z]","",(os.environ.get("RENDER_GIT_COMMIT") or "")[:10]) or "dev"
 @app.route("/")
 def home():
@@ -1606,6 +1606,12 @@ def frame_font(name):
  # 書体（OFL）。名前に版が入らないので、長めに持たせつつ1日ごとに確かめる
  if not re.fullmatch(r"(?:barlow|zen)-[\d-]+\.woff2",name):return jsonify(ok=False,error="not found"),404
  return send_from_directory(os.path.join(app.root_path,"frame","fonts"),name,mimetype="font/woff2",max_age=2592000)
+@app.route("/frame/sim/<name>")
+def frame_sim(name):
+ # 展開の動画と小さな絵。押したときだけ読まれる。スマホの再生に要る「範囲を指定した読み込み」にも答える
+ kind={"mp4":"video/mp4","jpg":"image/jpeg"}.get(name.rsplit(".",1)[-1])
+ if not kind or not re.fullmatch(r"[\w-]+\.(?:mp4|jpg)",name,re.A) or not os.path.isfile(os.path.join(app.root_path,"frame","sim",name)):return jsonify(ok=False,error="not found"),404
+ r=send_from_directory(os.path.join(app.root_path,"frame","sim"),name,mimetype=kind,max_age=604800,conditional=True);r.headers["Accept-Ranges"]="bytes";return r
 @app.route("/api/frame/day")
 def frame_day():
  try:return jsonify(version=(os.environ.get("RENDER_GIT_COMMIT") or "")[:7],**FRAME.view_day(request.args.get("date")))
