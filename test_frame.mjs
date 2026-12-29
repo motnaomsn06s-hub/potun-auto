@@ -47,6 +47,11 @@ assert.equal(raceView({ ...r, snaps: [], entries: Object.fromEntries(Object.entr
 const ten = raceView({ ...r, entries: Object.fromEntries(Object.entries(r.entries).slice(0, 10)) }, post); assert.equal(ten.target, false); assert.equal(ten.judge, null);
 
 // 転入馬と中央所属の馬の言葉
+{ const { diffText, bodyLine, waitNote, weighed } = await import('./frame/body.mjs'), t = e => bodyLine(e).replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  assert.deepEqual(['+31', '-11', '0', '', '計不', undefined].map(bwd => diffText({ bwd })), ['+31', '−11', '±0', '', '', '']);
+  assert.equal(t({ sex: '牡', age: 3, kg: '56', bw: 571, bwd: '+31' }), '|牡3|斤量|56|571|kg|+31|'); assert.equal(t({ sex: 'セン', age: 5, kg: '▲51', bw: null, bwd: '' }), '|セン5|斤量|▲51|'); assert.equal(bodyLine({}), '');
+  assert.match(bodyLine({ bw: 500, bwd: '-10' }), /big/); assert.doesNotMatch(bodyLine({ bw: 500, bwd: '+9' }), /big/);
+  const e = (bw, x = {}) => ({ entries: { 1: { no: 1, bw, ...x } } }); assert.ok(waitNote(e(null)) && !waitNote(e(480)) && !waitNote(e(null), true) && !waitNote({}) && weighed(e(480))); }
 { const { tagOf, textOf, isFirst, movers, lineOf, noteOf, riskNote, axisNote } = await import('./frame/move.mjs'), m = (w, n) => ({ mv: { w, n } });
   assert.deepEqual([[], m('中央', 0), m('他地区', 1), m('所属', 0), m('休み明け', 0)].map(e => [tagOf(e), isFirst(e)]), [['', false], ['転入初戦', true], ['転入2戦目', false], ['中央所属', false], ['久しぶり', true]]);
   assert.equal(textOf(m('中央', 0)), '中央から転入・南関は初めて'); assert.equal(textOf(m('他地区', 2)), '他地区から転入・南関は3戦目'); assert.equal(textOf(m('所属', 1)), '中央所属・南関の近走は1走');

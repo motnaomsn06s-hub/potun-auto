@@ -119,6 +119,12 @@ class Schedule(unittest.TestCase):
         self.assertTrue(F.races_due(T(9, 0), None, T(8, 0), True))
         self.assertFalse(F.races_due(T(8, 9), None, T(8, 0), False, True)); self.assertTrue(F.races_due(T(8, 10), None, T(8, 0), False, True))   # 失敗したら10分後
 
+    def test_weigh_due(self):
+        r = lambda post, bw, out=None: {"date": T(9, 0).date().isoformat(), "post": post, "entries": {"1": {"no": 1, "bw": bw, "out": None}, "2": {"no": 2, "bw": 480 if out else bw, "out": out}}}
+        self.assertTrue(F.weigh_due(T(11, 0), [r("11:40", None)])); self.assertTrue(F.weigh_due(T(11, 0), [r("11:40", None, "取消")]))
+        self.assertFalse(F.weigh_due(T(11, 0), [r("11:40", 471)])); self.assertFalse(F.weigh_due(T(11, 0), [r("11:05", None), r("13:00", None)])); self.assertFalse(F.weigh_due(T(11, 0), [{"date": "2026-12-30", "post": "11:40"}]))
+        self.assertTrue(F.races_due(T(11, 0), None, T(10, 50), True, False, True)); self.assertFalse(F.races_due(T(11, 0), None, T(10, 51), True, False, True)); self.assertFalse(F.races_due(T(11, 0), None, T(10, 45), True))
+
 
 class Store(unittest.TestCase):
     def setUp(self):
