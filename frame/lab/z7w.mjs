@@ -24,3 +24,4 @@ try {
   await a(8101, id('20261229', '09'), 'wA', null, 1); await a(8101, id('20261229', '03'), 'wA3'); await b(8102, id('20261228', '10'), 'wB', null, 1); await n(8102, id('20261228', '10'), 'wN'); await b(8102, '#/about', 'wH', null, 1);
 } catch (e) { console.log('文字 誤り', e.stack); }
 kids.forEach(k => k.kill('SIGKILL')); await new Promise(r => process.stdout.write('\n', r)); await nap(1500); process.exit(0);
+// 3
