@@ -21,6 +21,6 @@ async function tab(now, width = 390) {
 const id = (d, n) => '#/race/' + encodeURIComponent(`${d}-大井-${n}`), J = '転入馬と中央所属の馬';
 try {
   const a = await tab('2026-12-29T07:10:20+09:00'), b = await tab('2026-12-28T20:46:20+09:00'), n = await tab('2026-12-28T20:46:20+09:00', 320);
-  await a(8101, id('20261229', '09'), 'wA', null, 1); await a(8101, id('20261229', '03'), 'wA3'); await b(8102, id('20261228', '10'), 'wB', null, 1); await b(8102, id('20261228', '12'), 'wC', null, 1); await n(8102, id('20261228', '12'), 'wN'); await b(8102, '#/about', 'wH', null, 1);
+  await a(8101, id('20261229', '09'), 'wA', null, 1); await a(8101, id('20261229', '03'), 'wA3'); await b(8102, id('20261228', '10'), 'wB', null, 1); await n(8102, id('20261228', '10'), 'wN'); await b(8102, '#/about', 'wH', null, 1);
 } catch (e) { console.log('文字 誤り', e.stack); }
 kids.forEach(k => k.kill('SIGKILL')); await new Promise(r => process.stdout.write('\n', r)); await nap(1500); process.exit(0);
