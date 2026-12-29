@@ -40,11 +40,11 @@ class FramePostgres(unittest.TestCase):
             for n in self.a.FRAME_FILES:
                 r = c.get('/frame/v-abc1234567/' + n); self.assertEqual(r.status_code, 200); self.assertIn('immutable', r.headers['Cache-Control']); r.close()
             r = c.get('/frame/v-older/app.mjs'); self.assertEqual((r.status_code, r.headers['Cache-Control']), (200, 'no-store')); r.close(); self.assertEqual(c.get('/frame/v-abc1234567/index.html').status_code, 404)
-        size = os.path.getsize('frame/sim/20261229-ooi09.mp4'); u = '/frame/sim/20261229-ooi09.mp4'      # 展開の動画：範囲を指定した読み込み
+        size = os.path.getsize('frame/sim/20261229-ooi09-2.mp4'); u = '/frame/sim/20261229-ooi09-2.mp4'      # 展開の動画：範囲を指定した読み込み
         r = c.get(u); self.assertEqual((r.status_code, r.mimetype, len(r.data), r.headers['Accept-Ranges']), (200, 'video/mp4', size, 'bytes')); self.assertIn('max-age=604800', r.headers['Cache-Control']); r.close()
         for q, want, n in (('bytes=0-1', f'bytes 0-1/{size}', 2), ('bytes=100-', f'bytes 100-{size - 1}/{size}', size - 100), (f'bytes=0-{size - 1}', f'bytes 0-{size - 1}/{size}', size), ('bytes=-10', f'bytes {size - 10}-{size - 1}/{size}', 10)):
             r = c.get(u, headers={'Range': q}); self.assertEqual((r.status_code, r.headers['Content-Range'], len(r.data), r.headers['Content-Length']), (206, want, n, str(n)), q); r.close()
-        self.assertEqual(c.get(u, headers={'Range': f'bytes={size}-'}).status_code, 416); r = c.get('/frame/sim/20261229-ooi09.jpg'); self.assertEqual((r.status_code, r.mimetype), (200, 'image/jpeg')); r.close()
+        self.assertEqual(c.get(u, headers={'Range': f'bytes={size}-'}).status_code, 416); r = c.get('/frame/sim/20261229-ooi09-2.jpg'); self.assertEqual((r.status_code, r.mimetype), (200, 'image/jpeg')); r.close()
         for n in ('none.mp4', '..%2fapp.mjs', '%2e%2e/app.mjs', 'x.py', 'a.b.mp4'): self.assertEqual(c.get('/frame/sim/' + n).status_code, 404, n)
         r = c.get('/sw.js'); self.assertEqual((r.status_code, r.mimetype, r.headers['Cache-Control']), (200, 'text/javascript', 'no-cache')); r.close()
         r = c.get('/frame/fonts/zen-900-0.woff2'); self.assertEqual((r.status_code, r.mimetype), (200, 'font/woff2')); r.close(); self.assertEqual(c.get('/frame/fonts/OFL-BarlowCondensed.txt').status_code, 404)

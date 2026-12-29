@@ -1,6 +1,6 @@
 // 展開の動画（発走前の想定）。ここに書いたレースのページにだけ「展開を見る」を出す。動画は frame/sim/ に置く
 export const SIMS = {
-  '20261229-大井-09': { src: '/frame/sim/20261229-ooi09.mp4', thumb: '/frame/sim/20261229-ooi09.jpg', length: '約73秒' },
+  '20261229-大井-09': { src: '/frame/sim/20261229-ooi09-2.mp4', thumb: '/frame/sim/20261229-ooi09-2.jpg', length: '約85秒' },
 };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const simOf = id => Object.hasOwn(SIMS, id) ? SIMS[id] : null;
