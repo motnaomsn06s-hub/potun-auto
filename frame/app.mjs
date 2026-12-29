@@ -231,7 +231,7 @@ function about() {
 }
 let stopSim = null;
 function panel(on) {
-  stopSim?.(); stopSim = null; document.body.classList.remove('lock');
+  stopSim?.(); stopSim = null; document.documentElement.style.overflow = '';
   if (!on) { sheet.hidden = true; sheet.innerHTML = ''; return; }
   sheet.innerHTML = `<button class="shade" data-act="close" aria-label="閉じる"></button><div class="pn" role="dialog" aria-label="開催日を選ぶ"><h2>開催日</h2><div>${dates.map(d => { const [a, b] = jday(d); return `<button data-date="${d}" aria-pressed="${d === date}"><b class="n">${a}</b>${b}</button>`; }).join('') || '<p class="none">まだ記録がありません。</p>'}</div></div>`; sheet.hidden = false;
 }
@@ -290,7 +290,7 @@ async function syncReport() { try { const j = await (await fetch('/api/frame/rep
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const a = b.dataset.act;
   if (b.dataset.date) { date = b.dataset.date; auto = false; panel(); if (raceId()) location.hash = '#/'; render(); sync(); }
-  else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'reload') pull(); else if (a === 'close') panel(); else if (a === 'days') panel(true); else if (a === 'sim' && db[raceId()]) { panel(); stopSim = openSim(db[raceId()], sheet, () => panel()); document.body.classList.add('lock'); }
+  else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'reload') pull(); else if (a === 'close') panel(); else if (a === 'days') panel(true); else if (a === 'sim' && db[raceId()]) { panel(); stopSim = openSim(db[raceId()], sheet, () => panel()); document.documentElement.style.overflow = 'hidden'; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') panel(); });
 addEventListener('hashchange', () => { err = ''; if (!pulling) say(''); allRows = allIndex = false; panel(); render(); scrollTo(0, 0); sync(); });
