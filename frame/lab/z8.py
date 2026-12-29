@@ -9,8 +9,8 @@ for m in zz.namelist():
         try: s = t.decode(enc); break
         except UnicodeDecodeError: pass
     r = csv.DictReader(io.StringIO(s)); x = next(r, {}); print("文字 列", m, dict(x), flush=True)
-if len(have) < 20: sys.exit("手元の月が少ないので止める")
-M = [f"{y}-{m:02d}" for y in (2024, 2023) for m in range(12, 0, -1) if (y, m) >= (2023, 7)]; need = [m for m in M if not os.path.exists(f"wide/m-{m}.zip")]
+if len(have) < 30: sys.exit("手元の月が少ないので止める")
+M = ["2025-01"] + [f"{y}-{m:02d}" for y in (2024, 2023) for m in range(12, 0, -1) if (y, m) >= (2023, 7)]; need = [m for m in M if not os.path.exists(f"wide/m-{m}.zip")]
 for m in need:
     time.sleep(130)
     try: d = get("month:" + m); q = rows(d); print("文字 取得", m, len(d), len(q), flush=True)

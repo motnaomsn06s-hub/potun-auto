@@ -38,9 +38,15 @@ for k, v in G.items():
     for h in v:
         p = n(h["着順"])
         if p.isdigit(): a = J[(n(h["騎手名"]), k[0][:6])]; a[0] += 1; a[1] += p == "1"; a[2] += int(p) <= 3; a[3] += min(1, 3 / f)
+T = collections.defaultdict(lambda: [0, 0, 0.0])
+for k, v in G.items():
+    f = sum(n(h["着順"]).isdigit() for h in v)
+    for h in v:
+        p = n(h["着順"])
+        if p.isdigit(): a = T[(n(h["調教師"]), n(h["調教師所属"]), k[0][:6])]; a[0] += 1; a[1] += int(p) <= 3; a[2] += min(1, 3 / f)
 base = [[*k, n(R[k].get("距離")), n(R[k].get("回り")), n(R[k].get("馬場")), n(R[k].get("1着賞金(円)")), len(v), min([n(h["タイム"]).zfill(5) for h in v if n(h["着順"]) == "1"], default=""), n(R[k].get("上がり3F"))] for k, v in G.items() if k in R]
 pay = {"|".join(map(str, k)): {a: n(b) for a, b in P[k].items() if n(b)} for k in two if k in P}
-D = dict(RC=RC, HC=HC, hit=sorted("|".join(map(str, k)) for k in hit), two=sorted("|".join(map(str, k)) for k in two), race=race, hs=hs, jk=[[*k, *v] for k, v in J.items()], base=base, pay=pay)
+D = dict(RC=RC, HC=HC, hit=sorted("|".join(map(str, k)) for k in hit), two=sorted("|".join(map(str, k)) for k in two), race=race, hs=hs, tr=[[*k, *v] for k, v in T.items()], jk=[[*k, *v] for k, v in J.items()], base=base, pay=pay)
 json.dump(D, open("/tmp/kg1.json", "w"), ensure_ascii=False, separators=(",", ":")); print("文字 走りのレース", len(run), "騎手", len(J), "基準", len(base))
 js = """import{randomBytes,createCipheriv,publicEncrypt}from'node:crypto';import{readFileSync}from'node:fs';import{gzipSync}from'node:zlib';
 const k=randomBytes(32),iv=randomBytes(12),c=createCipheriv('aes-256-gcm',k,iv),d=Buffer.concat([c.update(gzipSync(readFileSync('/tmp/kg1.json'),{level:9})),c.final(),c.getAuthTag()]);const b=Buffer.concat([publicEncrypt(readFileSync('frame/lab/kg.pem'),k),iv,d]).toString('base64');for(let i=0;i<b.length;i+=8000)console.log('SEAL '+b.slice(i,i+8000));console.log('文字 大きさ',b.length);"""
