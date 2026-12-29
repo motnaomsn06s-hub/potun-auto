@@ -30,6 +30,13 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/': b=open(P+'index.html','rb').read(); t='text/html; charset=utf-8'
         elif u.path=='/api/test/scratch':
             d=L(); x=json.loads(d.execute('SELECT payload FROM frame_races WHERE race_id=%s',(q['id'],)).fetchone()['payload']); next(iter(x['entries'].values()))['out']='取消'; d.execute('UPDATE frame_races SET payload=%s WHERE race_id=%s',(json.dumps(x),q['id'])); d.commit(); d.close(); j={'ok':True}
+        elif u.path.startswith('/frame/sim/'):
+            b=open(P+'sim/'+u.path.rsplit('/',1)[1],'rb').read(); m=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range') or ''); n=len(b); x=int(m[1]) if m else 0; y=int(m[2]) if m and m[2] else n-1; s.send_response(206 if m else 200); print('文字 動画の読み込み',s.headers.get('Range'),flush=True)
+            if m: s.send_header('Content-Range',f'bytes {x}-{y}/{n}')
+            s.send_header('Accept-Ranges','bytes'); s.send_header('Content-Type','video/mp4' if u.path.endswith('mp4') else 'image/jpeg'); s.send_header('Content-Length',str(y-x+1)); s.end_headers()
+            try: s.wfile.write(b[x:y+1])
+            except OSError: pass
+            return
         elif u.path=='/api/frame/day': j=f.day(q.get('date'))
         elif u.path=='/api/frame/form': j=f.form(q['id'])
         elif u.path=='/api/frame/score': j=f.score()

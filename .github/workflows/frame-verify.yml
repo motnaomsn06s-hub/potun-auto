@@ -46,7 +46,7 @@ jobs:
           key: wide-months-${{ github.run_id }}
           restore-keys: wide-months-
       - uses: actions/cache/restore@v4
-        if: startsWith(inputs.lab, 'frame/lab/z7')
+        if: startsWith(inputs.lab, 'frame/lab/z7') || startsWith(inputs.lab, 'frame/lab/z9')
         with:
           path: shotodds
           key: shot-odds-${{ github.run_id }}
@@ -72,7 +72,7 @@ jobs:
           path: wide
           key: wide-months-${{ github.run_id }}
       - uses: actions/cache/save@v4
-        if: always() && startsWith(inputs.lab, 'frame/lab/z7')
+        if: always() && startsWith(inputs.lab, 'frame/lab/z7') || always() && startsWith(inputs.lab, 'frame/lab/z9')
         with:
           path: shotodds
           key: shot-odds-${{ github.run_id }}
