@@ -11,13 +11,14 @@ import { ladder, COLOR, INK, EDGE } from './waku.mjs';
 import { scope, gate, onPhoto, reading, core, word } from './scope.mjs';
 import { flow, isLeft, isNight } from './flow.mjs';
 import { LOGO } from './logo.mjs';
-import { simCard, openSim } from './sim.mjs';
+import { simCard, simNews, openSim } from './sim.mjs';
 import { bodyLine, waitNote, ABOUT } from './body.mjs';
 import { tagOf, textOf, movers, lineOf, noteOf, riskNote, axisNote, TITLE } from './move.mjs';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav'), sheet = $('#sheet'), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('frame:' + k)) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('frame:' + k, JSON.stringify(v)); } catch { /* 保存できなくても画面は使える */ } };
 let db = {}, dates = [], date = null, info = {}, report = null, err = '', allRows = false, allIndex = false, score = null;
+const got = new Set(); // 中身を受け取った開催日。まだの日は「ありません」と言わず、読み込み中と出す
 const form = {}, model = () => ({ ...MODEL, ...(report?.model || {}) }), LEVEL = { see: '注目', normal: 'ふつう', skip: '見送り' };
 const GOLD = '#F3D58A', WARN = '#FF6B4A', DIM = '#A9A294', WHITE = '#F4F1EA';
 const pct = (v, d = 0) => (100 * v).toFixed(d) + '%', od = v => v == null ? '―' : v.toFixed(1), sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v), clock = t => new Date(t).toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }), bai = v => v.toFixed(2) + '倍', pt = v => (v >= 0 ? '+' : '−') + Math.abs(100 * v).toFixed(1);
@@ -91,8 +92,9 @@ function home() {
   const day = Object.values(db).filter(r => r.date === date).map(r => raceView(r, Date.now(), model())), vs = day.filter(v => !isOff(v)).sort((a, b) => (a.post || '99') < (b.post || '99') ? -1 : a.post === b.post ? VENUES.indexOf(a.venue) - VENUES.indexOf(b.venue) : 1), done = v => v.result || !(v.left > -5);
   const [d, w] = date ? jday(date) : ['―', ''], next = vs.find(v => !done(v)), ot = vs.filter(v => v !== next), later = ot.filter(v => !done(v)), past1 = ot.filter(done), hd = (t, n) => `<div class="hd"><h2>${t}</h2><small>${n}レース</small></div>`;
   const head = `<header class="bar">${LOGO}<button class="day" data-act="days" aria-label="開催日を選ぶ"><b class="n">${d}</b>${w}${ico('M7 10l5 5 5-5', DIM, 18)}</button>${RELOAD}</header>`;
-  if (!vs.length) return head + `<div class="ph0">${onPhoto({ bright: true })}</div><p class="dash">${day.length ? `この日は、${MIN_FIELD}頭以上のレースがありません。` : info.now ? '南関のレースがまだ入っていません。<br>開催日の朝8時から自動で入ります。' : '読み込み中…'}</p>`;
-  return head + `${next ? lead1(next) : sumUp(vs, d)}${later.length ? `<div class="hdr">${hd('このあとのレース', later.length)}<span class="rl">${when(isToday(date) && oddsAt())}</span></div>${later.map(row).join('')}` : ''}${past1.length ? `<div class="hdr">${hd('終わったレース', past1.length)}${later.length ? '' : `<span class="rl">${when(isToday(date) && next && oddsAt())}</span>`}</div>${[...past1].reverse().map(row).join('')}` : ''}<p class="note">南関の${MIN_FIELD}頭以上のレースだけです。${info.odds_ok ? `オッズの更新 ${clock(Date.parse(info.odds_ok))}` : ''}</p>`;
+  const film = simNews(date);
+  if (!vs.length) return head + `<div class="ph0">${onPhoto({ bright: true })}</div><p class="dash">${day.length ? `この日は、${MIN_FIELD}頭以上のレースがありません。` : got.has(date) ? '南関のレースがまだ入っていません。<br>開催日の朝8時から自動で入ります。' : '読み込み中…'}</p>${film}`;
+  return head + `${next ? lead1(next) : sumUp(vs, d)}${film}${later.length ? `<div class="hdr">${hd('このあとのレース', later.length)}<span class="rl">${when(isToday(date) && oddsAt())}</span></div>${later.map(row).join('')}` : ''}${past1.length ? `<div class="hdr">${hd('終わったレース', past1.length)}${later.length ? '' : `<span class="rl">${when(isToday(date) && next && oddsAt())}</span>`}</div>${[...past1].reverse().map(row).join('')}` : ''}<p class="note">南関の${MIN_FIELD}頭以上のレースだけです。${info.odds_ok ? `オッズの更新 ${clock(Date.parse(info.odds_ok))}` : ''}</p>`;
 }
 // 全レースが終わった日：発走前に固定した結論だけで、来たかどうかを数える
 function sumUp(vs, d) {
@@ -194,7 +196,7 @@ function steps(r, foot) {
   return `<nav class="mv ${foot ? 'ft' : ''}" aria-label="前後のレースへ">${stepLink(prev, 'pv', '前')}${stepLink(next, 'nx1', '次')}</nav>`;
 }
 function race(id) {
-  const back = `<a class="bk" href="#/">${ico('M15 5l-7 7 7 7', GOLD, 20)}レース一覧</a>`, r = db[id]; if (!r) return `<header class="tp">${back}</header><p class="dash">${fresh ? 'このレースのデータがありません。' : '読み込み中…'}</p>`;
+  const back = `<a class="bk" href="#/">${ico('M15 5l-7 7 7 7', GOLD, 20)}レース一覧</a>`, r = db[id]; if (!r) return `<header class="tp">${back}</header><p class="dash">${got.has(dateOf(id)) ? 'このレースのデータがありません。' : '読み込み中…'}</p>`;
   const v = raceView(r, Date.now(), model()), on = v.state !== 'wait';
   if (isOff(v)) return `<header class="tp">${back}</header>${steps(r)}<p class="dash">${v.venue}${v.no}Rは${MIN_FIELD - 1}頭以下なので、表示していません。</p><a class="more" href="#/"><span>レース一覧に戻る</span></a>`;
   return `<header class="tp">${back}${reload(isToday(r.date) && !ended(v) && on && v.lastAt && clock(v.lastAt))}</header>${steps(r)}<div class="rh"><div><h1>${v.venue}<b class="n">${v.no}R</b></h1><p><span class="lf">${leftOf(v)}</span><span><b class="n">${v.post || '--:--'}</b>発走</span></p></div><p class="rd"><b>${esc(v.name)}</b><span>${v.dist ? `ダ${v.dist}m・` : ''}${v.runners}頭${v.going ? `・${esc(v.going)}` : ''}</span></p></div>${simCard(v.id)}
@@ -257,11 +259,12 @@ function take(j) {
   for (const x of Object.values(j.races)) for (const s of x.snaps) if (typeof s.at === 'string') s.at = Date.parse(s.at);
   db = { ...db, ...j.races }; dates = j.dates; if (auto) { const t = today(j.now); date = dates.includes(t) ? t : j.date; } info = j;
 }
+const dateOf = id => /^\d{8}-/.test(id || '') ? `${id.slice(0, 4)}-${id.slice(4, 6)}-${id.slice(6, 8)}` : null;
 async function sync() {
-  let good = false; const id = raceId(), m = /^(\d{4})(\d\d)(\d\d)-/.exec(id || ''), want = m ? `${m[1]}-${m[2]}-${m[3]}` : auto ? null : date; clearTimeout(again);
+  let good = false; const id = raceId(), want = dateOf(id) || (auto ? null : date); clearTimeout(again);
   try {
     let j = await ask('/api/frame/day' + (want ? '?date=' + want : '')); take(j); if (!want && date !== j.date) take(j = await ask('/api/frame/day?date=' + date));
-    fresh = true; tries = 0; good = true; err = j.error ? `公式のデータを取れませんでした。${j.error}` : ''; if (auto && j.date === date) save('day', j);
+    fresh = true; got.add(j.date); if (want) got.add(want); tries = 0; good = true; err = j.error ? `公式のデータを取れませんでした。${j.error}` : ''; if (auto && j.date === date) save('day', j);
   } catch {
     tries++; if (tries <= 20) again = setTimeout(sync, tries < 4 ? 3000 : 8000);
     err = tries > 20 ? '最新のデータを取れませんでした。少し待って、更新を押してください。' : tries < 2 ? err : info.now ? '前回の画面です。最新のデータを取りに行っています。' : 'サーバーを起こしています。1分ほどかかることがあります。';
