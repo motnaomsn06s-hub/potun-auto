@@ -42,3 +42,4 @@ try {
   }
 } catch (e) { console.log('文字 誤り', e.stack); }
 kids.forEach(k => k.kill('SIGKILL')); await new Promise(r => process.stdout.write('\n', r)); await nap(1500); process.exit(0);
+// 2
