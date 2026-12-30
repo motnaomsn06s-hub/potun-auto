@@ -9,3 +9,4 @@ for (const s of ['a', 'b']) console.log('文字 軸', s, '前の式', S(x[s].old
 console.log('文字 重み', JSON.stringify(n.model.axis)); console.log('文字 指数', JSON.stringify(n.next.form.score), JSON.stringify(n.next.form.power), '前の指数の材料', JSON.stringify(n.next.form.w));
 for (const k of ['types', 'gaps', 'levels', 'venues']) console.log('文字', k, n.next[k].map((y, i) => `${y.label} ${y.all.n}R ${old.next[k][i].all.hit}→${y.all.hit}%(目安${y.all.base}) 回${old.next[k][i].all.back}→${y.all.back} ${y.verdict}`).join(' / ')); console.log('文字 試験', Object.entries(n.next.tests).map(([k, v]) => k + ':' + old.next.tests[k]?.verdict + '→' + v.verdict).join(' '), JSON.stringify(n.next.tests.pick.all));
 const b = gzipSync(JSON.stringify(n), { level: 9 }).toString('base64'); for (let i = 0; i < b.length; i += 8000) console.log('PNG report4 ' + b.slice(i, i + 8000)); await new Promise(r => process.stdout.write('\n', r));
+// 2回目：中央所属の軸の数も入れる

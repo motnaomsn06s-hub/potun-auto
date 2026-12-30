@@ -1,7 +1,7 @@
 """12/25〜12/30の実際の記録で、作業中の版をある時刻として動かす。引数：0 ポート アプリの場所。AT=2026-12-30T15:35 RECALL=1 なら結論をその版で作り直す"""
 import sys, os, json, glob; from datetime import timedelta
-sys.path.insert(1, 'frame/lab'); app = sys.argv[3]; src = open('frame/lab/shot/serve.py').read().replace("day=json.load(open('/tmp/day.json'))", "day=[]"); exec(src[:src.index('keep=L()')])
-NOW = datetime.fromisoformat(os.environ['AT'] + ':20+09:00'); keep = L(); clock = [NOW]; f = F.Frame(L, lambda k: (k, ''), lambda: clock[0], lambda: R['model'], start='2026-12-25'); f.init(); c = L(); iso = lambda t: t if isinstance(t, str) else datetime.fromtimestamp(t / 1000, F.JST).isoformat()
+sys.path.insert(1, 'frame/lab'); app = sys.argv[3]; src = open('frame/lab/shot/serve.py').read().replace("day=json.load(open('/tmp/day.json'))", "day=[]").replace("open('/tmp/report.json')", "open(os.environ.get('REPORT', '/tmp/report.json'))"); exec(src[:src.index('keep=L()')])
+NOW = datetime.fromisoformat(os.environ['AT'] + ':20+09:00'); keep = L(); clock = [NOW]; f = F.Frame(L, lambda k: (k, ''), lambda: clock[0], (lambda: {**R['model'], 'jockeys': R['next']['form'].get('jockeys') or {}}), start='2026-12-25'); f.init(); c = L(); iso = lambda t: t if isinstance(t, str) else datetime.fromtimestamp(t / 1000, F.JST).isoformat()
 for p in sorted(glob.glob('shotodds/live/form-*.json')):
     for n, xs in json.load(open(p))['runs'].items():
         for x in xs: c.execute('INSERT OR IGNORE INTO frame_runs VALUES(%s,%s,%s,%s)', (n, f"{x['d']}{x['v']}{x['r']}", x['d'], json.dumps(x)))
