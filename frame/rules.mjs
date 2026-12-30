@@ -4,7 +4,7 @@ import { runners, winProbs, marketFrames, expectedFrames, exactaProbs, frameGaps
 import { faults } from './dansou.mjs';
 import { MODEL } from './model.mjs';
 
-export const RULE = 3;                                         // 判定の決まりを変えたら増やす。固定した結論に残る
+export const RULE = 4;                                         // 判定の決まりを変えたら増やす。固定した結論に残る
 
 export const MIN_FIELD = 11;                                   // 対象は南関・11頭以上
 export const TYPES = ['並び型', '中間型', '離れ型', '片極端型', '1頭枠'];
@@ -90,12 +90,13 @@ export function risky(horses, board, model = MODEL, all = false) {
   const skip = new Set(horses.filter(h => !all && isFirst(h)).map(h => h.no)), low = new Map(g.frames.filter(x => x.sign === 'down').map(x => [x.waku, x])); return faults(horses).horses.filter(h => h.rank <= 3 && low.has(h.waku) && !skip.has(h.no)).map(h => ({ ...h, fr: low.get(h.waku).ratio, z: low.get(h.waku).z }));
 }
 // 結論：枠連2位・3位が候補枠。主役は乖離の大きいほう。odds＝{waku, um, wide}（枠連の表だけでもよい）
-export function judge(horses, odds, base = null, model = MODEL) {
+// ps＝1頭ずつの3着以内の見込み（Map 馬番→見込み）。あれば、候補枠の人気上位2頭のうち見込みの高いほうを優勢にする。なければ前の決まり（6項目の比べ）
+export function judge(horses, odds, base = null, model = MODEL, ps = null) {
   const o = odds?.waku ? odds : { waku: odds }, hs = runners(horses); if (hs.length < 4) return null;
   const ranks = frameRanks(horses, o.waku); if (!ranks) return null;
   const g = frameGaps(horses, o.waku, model), by = new Map(g.frames.map(f => [f.waku, f])), mats = materials(horses, base, pulls(horses, o, model), model), build = f => {
-    const all = mats.filter(h => h.waku === f.waku), two = all.slice(0, 2), cmp = two.length === 2 ? compare(two[0], two[1]) : null, x = by.get(f.waku);
-    return { ...f, horses: all, two, type: typeOf(two), cmp, pick: cmp ? cmp.best : two[0], z: x?.z ?? null, support: x?.market ?? null, expect: x?.expect ?? null, ratio: x?.ratio ?? null, sub: !!x?.sub };
+    const all = mats.filter(h => h.waku === f.waku), two = all.slice(0, 2), cmp = two.length === 2 ? compare(two[0], two[1]) : null, x = by.get(f.waku), q = h => ps?.get(h.no), best = !cmp ? two[0] : q(two[0]) != null && q(two[1]) != null ? q(two[1]) > q(two[0]) ? two[1] : two[0] : cmp.best;
+    return { ...f, horses: all, two, type: typeOf(two), cmp, pick: best, p: ps ? two.map(q) : null, z: x?.z ?? null, support: x?.market ?? null, expect: x?.expect ?? null, ratio: x?.ratio ?? null, sub: !!x?.sub };
   };
   const cands = ranks.frames.slice(1, 3).map(build), [main, sub] = cands[1] && cands[1].gap > cands[0].gap ? [cands[1], cands[0]] : cands;
   return { ...ranks, main, sub, mats, level: main.sub || main.gap <= 0 ? 'skip' : main.z >= SEE ? 'see' : 'normal' };
