@@ -31,3 +31,4 @@ try {
   await t.ev(`document.querySelector('.hx').click()`); await nap(200); await t.ev(`document.querySelectorAll('.ob .ow')[0].dispatchEvent(new MouseEvent('click',{bubbles:true}))`); await nap(900); await size(844); await nap(400); await shot(t, 'k2');
 } catch (e) { console.log('文字 誤り', e.stack); }
 kids.forEach(k => k.kill('SIGKILL')); await new Promise(r => process.stdout.write('\n', r)); await nap(1500); process.exit(0);
+// 2
