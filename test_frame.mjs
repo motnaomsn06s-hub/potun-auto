@@ -61,6 +61,8 @@ const ten = raceView({ ...r, entries: Object.fromEntries(Object.entries(r.entrie
 { const { SIMS, simCard, simOf } = await import('./frame/sim.mjs'), { statSync } = await import('node:fs');
   for (const [id, v] of Object.entries(SIMS)) { assert.match(id, /^\d{8}-(浦和|船橋|大井|川崎)-\d{2}$/); for (const u of [v.src, v.thumb]) assert.ok(statSync(new URL('.' + u, import.meta.url)).size > 1000, u); const h = simCard(id); assert.ok(h.includes('展開を見る') && h.includes('実際の結果ではありません') && !h.includes('.mp4')); }
   for (const id of ['20261229-大井-08', '20261229-大井-10', '20261228-大井-09', 'toString', undefined]) { assert.equal(simOf(id), null); assert.equal(simCard(id), ''); } }
+// 動画の案内は、そのレースのページだけ。一覧（home）には、どの日にも出さない
+{ const s = readFileSync(new URL('./frame/app.mjs', import.meta.url), 'utf8'), home = s.slice(s.indexOf('function home()'), s.indexOf('function sumUp(')); assert.ok(home.length > 500 && !/simCard|simNews|SIMS|\.thumb/.test(home)); assert.equal(s.split('simCard(').length - 1, 1); }
 // 検証：作り物のデータで、効くときだけ「効いた」になる
 let seed = 11; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, gauss = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(6.2832 * rnd());
 function make(n, power, day) {
