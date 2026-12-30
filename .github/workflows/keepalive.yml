@@ -4,9 +4,9 @@
 name: keepalive
 on:
   schedule:
-    # Every 20 minutes between 08:00 and 21:40 JST (23:00-12:40 UTC). Only one run is active at a
-    # time; a delayed or dropped trigger is covered because each run lasts several hours.
-    - cron: '*/20 23,0-12 * * *'
+    # 予備。ふだんは当番が次の当番を起動して昼も夜も途切れずにつなぐ（夜の当番は待つだけで、サーバーには触らない）。
+    # 鎖が切れたときに拾い直すための定時起動で、混み合う毎時0分を避け、1日中20分おきにかける。動くのは常に1本だけ。
+    - cron: '7,27,47 * * * *'
   workflow_dispatch:
 concurrency:
   group: render-keepalive
@@ -25,14 +25,14 @@ jobs:
       - name: Keep service awake and audit captures
         run: python3 -u scripts/keepalive.py
       # GitHub の定時起動は数時間遅れたり抜けたりする（12/24 は 17:44〜18:56 が空いた）。
-      # 1回の上限（約5時間45分）で終わる前に次の当番を自分で起動し、22時まで切れ目なくつなぐ。
+      # 1回の上限（約5時間45分）で終わる前に次の当番を自分で起動する。
+      # 12/29 の夜は22時で鎖を切っていたため、翌朝の定時起動が全部抜けて 10:53 まで止まった。夜もつないだままにする。
       - name: Hand over to the next run
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           FAILED: ${{ job.status != 'success' }}
         run: |
-          h=$(TZ=Asia/Tokyo date +%-H)
-          if [ "$h" -lt 8 ] || [ "$h" -ge 22 ]; then echo "outside race hours"; exit 0; fi
           if [ "$FAILED" = true ]; then sleep 300; fi
-          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/keepalive.yml/dispatches" -f ref=main
+          for i in 1 2 3 4 5; do gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/keepalive.yml/dispatches" -f ref=main && exit 0; sleep 60; done
+          exit 1

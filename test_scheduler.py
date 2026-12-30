@@ -37,6 +37,15 @@ class SchedulerTests(unittest.TestCase):
   from datetime import datetime
   spec=importlib.util.spec_from_file_location('keepalive','scripts/keepalive.py');k=importlib.util.module_from_spec(spec);spec.loader.exec_module(k)
   at=lambda h,m:k.wait_for_start(datetime(2026,12,26,h,m,tzinfo=k.JST))
-  self.assertEqual((at(8,0),at(21,59),at(22,0),at(1,59)),(0,0,None,None));self.assertEqual(at(7,30),1800);self.assertIsNotNone(at(2,47))
+  self.assertEqual((at(8,0),at(21,59),at(7,30)),((0,True),(0,True),(1800,True)));self.assertTrue(at(2,47)[1]);self.assertEqual(at(22,0),(k.MAX_RUN,False))
+  # 夜のどこで始まっても、当番をつないでいけば必ず朝8時に間に合う。途中の当番は1回の上限を超えて待たない
+  from datetime import timedelta
+  for m in range(0,600,7):
+   t=datetime(2026,12,29,22,0,tzinfo=k.JST)+timedelta(minutes=m);n=0
+   while True:
+    w,ok=k.wait_for_start(t);self.assertLessEqual(w,k.MAX_RUN);self.assertTrue(ok or w>=600);t+=timedelta(seconds=w);n+=1
+    if ok:break
+    t+=timedelta(minutes=2)
+   self.assertEqual((t.day,t.hour,t.minute),(30,8,0));self.assertLessEqual(n,3)
 
 if __name__=='__main__':unittest.main()
