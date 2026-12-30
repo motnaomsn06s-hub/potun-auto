@@ -28,6 +28,18 @@ class PostgresIntegration(unittest.TestCase):
         finally:
             c.close()
 
+    def test_start_up_does_not_wait_for_the_old_version(self):
+        """公開の切り替え中は前の版が同じ表を使っている。その取引が終わるのを待たずに、起動の準備が済むこと"""
+        import threading, psycopg
+        a = self.app; old = a.con(); old.execute("SELECT COUNT(*) FROM learning_samples").fetchall(); old.execute("SELECT COUNT(*) FROM races").fetchall()
+        old.execute("INSERT INTO capture_log(at,kind,detail,pid) VALUES('2001-01-01','X','x',1)")
+        try:
+            c = a.con(); c.execute("SET lock_timeout='500ms'"); c.commit()                 # 前のやり方：列がもうあっても、鍵を待って止まる
+            with self.assertRaises(psycopg.errors.LockNotAvailable): c.execute("ALTER TABLE learning_samples ADD COLUMN d3 DOUBLE PRECISION")
+            c.close(); t = threading.Thread(target=a.init, daemon=True); t.start(); t.join(10); self.assertFalse(t.is_alive(), "前の版の取引を待って止まっている")
+        finally:
+            old.rollback(); old.close()
+
     def test_capture_health_on_real_schema(self):
         a = self.app
         day = '2001-01-02'  # in the past, so windows are closed

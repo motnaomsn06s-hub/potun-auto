@@ -25,7 +25,11 @@ def con():
   raise RuntimeError("DATABASE_URL is not configured")
  return psycopg.connect(DATABASE_URL,row_factory=dict_row,connect_timeout=15)
 
+def _has_columns(c,table):
+ return {x["column_name"] for x in c.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=%s",(table,)).fetchall()}
 def init():
+ """表を用意する。もうあるものには触らない：ALTER TABLE と CREATE INDEX は、列や索引がもうあっても表の鍵を待つ。
+ 公開の切り替え中は前の版がまだ学習などで同じ表を使っているので、そこで起動が止まり、15分の上限を超えることがあった。"""
  c=con()
  schema="""
  CREATE TABLE IF NOT EXISTS races(race_key TEXT PRIMARY KEY,date TEXT,baba TEXT,baba_name TEXT,race INTEGER,start_iso TEXT,status TEXT DEFAULT 'reserved',created_at TEXT,result_checked INTEGER DEFAULT 0);
@@ -61,21 +65,25 @@ def init():
  CREATE TABLE IF NOT EXISTS favorite_checks(race_key TEXT PRIMARY KEY,horse INTEGER,odds DOUBLE PRECISION,base DOUBLE PRECISION,verdict TEXT,rule_version INTEGER,created_at TEXT)
  """
  for stmt in schema.split(";"):
+  m=re.search(r"CREATE INDEX IF NOT EXISTS (\w+)",stmt)
+  if m and c.execute("SELECT to_regclass(%s) AS t",(m[1],)).fetchone()["t"]: continue
   if stmt.strip(): c.execute(stmt)
  c.execute("INSERT INTO model_state(id,status) VALUES(1,'COLLECTING') ON CONFLICT(id) DO NOTHING")
  c.commit();c.close()
  # Where a reservation came from: 'manual' (form) or 'auto' (official schedule import). Additive only.
- c=con()
+ c=con();has=_has_columns(c,"races")
  for col,typ in (("source","TEXT DEFAULT 'manual'"),("race_name","TEXT"),("course","TEXT"),("field_size","INTEGER")):
+  if col in has: continue
   try:c.execute(f"ALTER TABLE races ADD COLUMN {col} {typ}");c.commit()
   except Exception:c.rollback()
  c.close()
  # PostgreSQL migration. Version 10 adds official NAR performance profiles while preserving market learning.
- c=con()
+ c=con();has=_has_columns(c,"learning_samples")
  for col,typ in (("parser_version","INTEGER DEFAULT 1"),("odds15","DOUBLE PRECISION"),("odds10","DOUBLE PRECISION"),("odds5","DOUBLE PRECISION"),("odds3","DOUBLE PRECISION"),
                  ("base3","DOUBLE PRECISION"),("d3","DOUBLE PRECISION"),("win_flow1","DOUBLE PRECISION"),("win_flow2","DOUBLE PRECISION"),("win_flow3","DOUBLE PRECISION"),("win_move","DOUBLE PRECISION"),
                  ("gap_score","DOUBLE PRECISION"),("isolation_score","DOUBLE PRECISION"),("float_score","DOUBLE PRECISION"),("cross_score","DOUBLE PRECISION"),("potun_score","DOUBLE PRECISION"),("accel_score","DOUBLE PRECISION"),
                  ("dna_score","DOUBLE PRECISION"),("edge_score","DOUBLE PRECISION"),("race_flow_score","DOUBLE PRECISION"),("scope_score","DOUBLE PRECISION")):
+  if col in has: continue
   try:
    c.execute(f"ALTER TABLE learning_samples ADD COLUMN {col} {typ}");c.commit()
   except Exception:c.rollback()
