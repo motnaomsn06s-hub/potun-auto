@@ -26,7 +26,7 @@ const cloth = (no, waku, c = '') => `<span class="c ${c}" style="background:${CO
 const ico = (d, c = WHITE, n = 22) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 // 更新ボタン。左に、いま画面に出ているオッズの時刻を添える（今日の開催だけ）
 const isToday = d => !!info.now && d === today(info.now), oddsAt = () => info.odds_ok && isToday(today(info.odds_ok)) ? clock(Date.parse(info.odds_ok)) : '';
-const reload = at => `<span class="rl">${at ? `<small>オッズ<b class="n">${at}</b></small>` : ''}<button class="ib" data-act="reload" aria-label="更新する">${ico('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7', DIM)}</button></span>`;
+const RELOAD = `<button class="ib" data-act="reload" aria-label="最新に更新する">${ico('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7', GOLD, 20)}<span>更新</span></button>`, when = at => at ? `<small>オッズ<b class="n">${at}</b></small>` : '', reload = at => `<span class="rl">${when(at)}${RELOAD}</span>`;
 const h2 = (t, s = '') => `<div class="h"><h2>${t}</h2>${s ? `<p>${s}</p>` : ''}</div>`, sec = (t, s, body, c = '') => `<section class="${c}">${h2(t, s)}${body}</section>`, wait = (t, why = '材料がまだ揃っていません') => `<section>${h2(t)}<p class="none">${why}</p></section>`;
 const rough = (n, k = 1) => `<svg class="rg" width="${26 * k}" height="${16 * k}" viewBox="0 0 26 16" role="img" aria-label="荒れ度 5段階中${n}">${[1, 2, 3, 4, 5].map(i => `<rect x="${(i - 1) * 5.4}" y="${16 - i * 3.2}" width="3.8" height="${i * 3.2}" fill="${i <= n ? n > 3 ? WARN : GOLD : '#39352C'}"/>`).join('')}</svg>`;
 const hitOf = v => { const no = v.call?.pick ?? v.judge?.main.pick.no, e = v.result?.rows.find(x => x.no === no), yen = v.result?.pay?.[no]; return yen ? { no, place: e?.place ?? '―', yen } : null; };
@@ -90,9 +90,9 @@ function row(v) {
 function home() {
   const day = Object.values(db).filter(r => r.date === date).map(r => raceView(r, Date.now(), model())), vs = day.filter(v => !isOff(v)).sort((a, b) => (a.post || '99') < (b.post || '99') ? -1 : a.post === b.post ? VENUES.indexOf(a.venue) - VENUES.indexOf(b.venue) : 1), done = v => v.result || !(v.left > -5);
   const [d, w] = date ? jday(date) : ['―', ''], next = vs.find(v => !done(v)), ot = vs.filter(v => v !== next), later = ot.filter(v => !done(v)), past1 = ot.filter(done), hd = (t, n) => `<div class="hd"><h2>${t}</h2><small>${n}レース</small></div>`;
-  const head = `<header class="bar">${LOGO}<button class="day" data-act="days" aria-label="開催日を選ぶ"><b class="n">${d}</b>${w}${ico('M7 10l5 5 5-5', DIM, 18)}</button></header>`;
+  const head = `<header class="bar">${LOGO}<button class="day" data-act="days" aria-label="開催日を選ぶ"><b class="n">${d}</b>${w}${ico('M7 10l5 5 5-5', DIM, 18)}</button>${RELOAD}</header>`;
   if (!vs.length) return head + `<div class="ph0">${onPhoto({ bright: true })}</div><p class="dash">${day.length ? `この日は、${MIN_FIELD}頭以上のレースがありません。` : info.now ? '南関のレースがまだ入っていません。<br>開催日の朝8時から自動で入ります。' : '読み込み中…'}</p>`;
-  return head + `${next ? lead1(next) : sumUp(vs, d)}${later.length ? `<div class="hdr">${hd('このあとのレース', later.length)}${reload(isToday(date) && oddsAt())}</div>${later.map(row).join('')}` : ''}${past1.length ? `<div class="hdr">${hd('終わったレース', past1.length)}${later.length ? '' : reload(isToday(date) && next && oddsAt())}</div>${[...past1].reverse().map(row).join('')}` : ''}<p class="note">南関の${MIN_FIELD}頭以上のレースだけです。${info.odds_ok ? `オッズの更新 ${clock(Date.parse(info.odds_ok))}` : ''}</p>`;
+  return head + `${next ? lead1(next) : sumUp(vs, d)}${later.length ? `<div class="hdr">${hd('このあとのレース', later.length)}<span class="rl">${when(isToday(date) && oddsAt())}</span></div>${later.map(row).join('')}` : ''}${past1.length ? `<div class="hdr">${hd('終わったレース', past1.length)}${later.length ? '' : `<span class="rl">${when(isToday(date) && next && oddsAt())}</span>`}</div>${[...past1].reverse().map(row).join('')}` : ''}<p class="note">南関の${MIN_FIELD}頭以上のレースだけです。${info.odds_ok ? `オッズの更新 ${clock(Date.parse(info.odds_ok))}` : ''}</p>`;
 }
 // 全レースが終わった日：発走前に固定した結論だけで、来たかどうかを数える
 function sumUp(vs, d) {
@@ -294,6 +294,8 @@ document.addEventListener('click', e => {
   if (b.dataset.date) { date = b.dataset.date; auto = false; panel(); if (raceId()) location.hash = '#/'; render(); sync(); }
   else if (a === 'rows') { allRows = !allRows; render(); } else if (a === 'index') { allIndex = !allIndex; render(); } else if (a === 'reload') pull(); else if (a === 'close') panel(); else if (a === 'days') panel(true); else if (a === 'sim' && db[raceId()]) { panel(); stopSim = openSim(db[raceId()], sheet, () => panel()); document.documentElement.style.overflow = 'hidden'; }
 });
+// 一覧の上の帯は、下へ送っても残る。写真の上では透かし、離れたら地の色を敷く
+const held = () => document.body.classList.toggle('dn', scrollY > 24); addEventListener('scroll', held, { passive: true });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') panel(); });
 addEventListener('hashchange', () => { err = ''; if (!pulling) say(''); allRows = allIndex = false; panel(); render(); scrollTo(0, 0); sync(); });
 setInterval(() => { for (const el of document.querySelectorAll('[data-to]')) { const t = (el.dataset.svg ? face : left)(el.dataset.to - Date.now()); if (el.innerHTML !== t) el.innerHTML = t; } }, 1000);
