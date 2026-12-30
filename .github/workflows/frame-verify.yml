@@ -1,5 +1,5 @@
 # 南関の過去レースで「枠のズレ」と「断層」が効くかを確かめる（手動で起動したときだけ動く）。
-# 結果は frame-report ブランチの report.json。main は変えないので、Render の再公開は起きない。
+# 結果は frame-report-4 ブランチ（4は判定ルールの版。前の版の集計は frame-report に残す）の report.json。main は変えないので、Render の再公開は起きない。
 name: frame-verify
 on:
   workflow_dispatch:
@@ -45,10 +45,10 @@ jobs:
           set -e
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git checkout --orphan frame-report
+          git checkout --orphan frame-report-4
           git rm -rfq --cached .
           git clean -fdxq -e keep
           cp "$RUNNER_TEMP/report.json" report.json
           git add report.json
           git commit -qm "南関の検証結果"
-          git push -f origin frame-report
+          git push -f origin frame-report-4

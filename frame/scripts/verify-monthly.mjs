@@ -42,7 +42,7 @@ for (const { y, m, path, file, late } of todo.sort((a, b) => a.late - b.late)) {
 }
 const all = Object.values(db).filter(r => r.entries), rows = rowsFrom(db).filter(r => r.waku), rep = runReport(rows);
 const full = all.map(r => { const o = r.snaps.at(-1)?.odds; return { ...r, horses: toHorses(r, o), waku: o?.waku, um: o?.um, wide: o?.wide }; }), odd = all.find(r => r.snaps.length && r.pay);
-const next = evolveReport(full, rep.model); if (next.model?.axis && process.env.FRAME_OLD) next.model.axis.old = JSON.parse(process.env.FRAME_OLD);   // 前の決まりで固定した結論を見せるための、前の重み
+const next = evolveReport(full, rep.model); if (next.model?.axis) next.model.axis.old = [-0.0352, 0.7905, 0.097, 0.9255, -0.0223, 0.037];   // 2026-12-30 までに固定した結論を、そのときの決まりのまま見せるための重み
 console.log('レース', all.length, 'オッズあり', all.filter(r => r.snaps.length).length, ...['waku', 'um', 'wide'].flatMap(k => [k, all.filter(r => Object.keys(r.snaps.at(-1)?.odds[k] || {}).length).length]), '払戻あり', all.filter(r => r.pay).length, 'コーナーあり', all.filter(r => r.corners?.length).length, '成績の欄', JSON.stringify(next.rec));
 // 画像づくり用：頭がそろうレース（例 20261203-大井）の中身と、その日より前の近走をログに出す
 if (process.env.FRAME_SHOW) for (const r of all.filter(x => x.id.startsWith(process.env.FRAME_SHOW))) {
