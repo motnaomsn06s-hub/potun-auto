@@ -38,3 +38,4 @@ try {
   const t = await tab('2026-12-29T07:10:20+09:00'); await t.cmd('Page.navigate', { url: 'http://127.0.0.1:8103/' }); await nap(3500); await tell(t, 'オッズ前'); await shot(t, 'pm');
 } catch (e) { console.log('文字 誤り', e.stack); }
 kids.forEach(k => k.kill('SIGKILL')); await new Promise(r => process.stdout.write('\n', r)); await nap(1500); process.exit(0);
+// 2
