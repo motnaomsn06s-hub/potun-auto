@@ -22,5 +22,8 @@ for p in sorted(glob.glob('shotodds/live/day-*.json')):
             elif call: c.execute('INSERT INTO frame_calls VALUES(%s,%s,%s,%s,%s)', (r['id'], r['date'], iso(call['at']), iso(call['fixed_at']), json.dumps({k: v for k, v in call.items() if k not in ('at', 'fixed_at')})))
         if done: c.execute('UPDATE frame_races SET payload=%s WHERE race_id=%s', (json.dumps(full), r['id']))
         c.commit()
+if os.environ.get('AWAY'):                                        # 見た目の確認だけ。数字は作り物
+    for n, born, sf in json.loads(os.environ['AWAY']):
+        c.execute('INSERT INTO frame_jra VALUES(%s,%s,%s)', (n, born, json.dumps([{'d': f'2026-{9 - i:02d}-13', 'v': '中山', 'r': 3 + i, 'm': 1800, 'sf': sf, 'g': '良', 'f': 16, 'p': 4 + i * 3, 'b': .8 + i, 's': 3 + i * 2, 'c': 4 + i, 'h': 38.9, 't': 115.2, 'j': '見本太郎', 'o': 5, 'n': '3歳未勝利', 'sp': .5 - i, 'lf': .2 - i * .5, 'lv': 0} for i in range(4)])))
 [f._set(c, f'month_{k}_2026-{m:02d}', 'x') for m in range(1, 13) for k in ('ok', 't')]; f._set(c, 'month_t_2025-12', 'x'); f._set(c, 'month_ok_2025-12', 'x'); [f._set(c, k, NOW.isoformat()) for k in ('odds_ok', 'race_ok')]; c.commit(); clock[0] = NOW; f.cache.v.clear(); q = f.day(); s = f.score(); print('文字 起動', port, NOW, len(q['races']), '採点', len(s['rows']), len(s['axes']), '今日の軸', sum(a['hit'] for a in s['axes'] if a['date'] == '2026-12-30'), sum(a['date'] == '2026-12-30' for a in s['axes']), '優勢', sum(a['hit'] for a in s['rows'] if a['date'] == '2026-12-30'), flush=True)
 exec((lambda s: s[s.index('class H('):])(open('frame/lab/shot/serve.py').read()))
