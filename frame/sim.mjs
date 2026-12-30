@@ -1,12 +1,10 @@
 // 展開の動画（発走前の想定）。ここに書いたレースのページにだけ「展開を見る」を出す。動画は frame/sim/ に置く
 export const SIMS = {
-  '20261229-大井-09': { src: '/frame/sim/20261229-ooi09-3.mp4', thumb: '/frame/sim/20261229-ooi09-3.jpg', length: '約72秒', name: '東京大賞典' },
+  '20261229-大井-09': { src: '/frame/sim/20261229-ooi09-3.mp4', thumb: '/frame/sim/20261229-ooi09-3.jpg', length: '約72秒' },
 };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const simOf = id => Object.hasOwn(SIMS, id) ? SIMS[id] : null;
 export const simCard = id => { const v = simOf(id); return v ? `<button class="simb" data-act="sim"><img src="${v.thumb}" alt="" width="76" height="76"><span><b>展開を見る</b><small>発走前のデータから作った想定の動画<br>実際の結果ではありません　${v.length}</small></span><i aria-hidden="true"></i></button>` : ''; };
-// 日付が変わると、前の日のレースは一覧から消える。動画のあるレースは、そのあと3日だけ、別の日の一覧からも開けるようにする
-export const simNews = date => Object.entries(SIMS).map(([id, v]) => { const d = `${id.slice(0, 4)}-${id.slice(4, 6)}-${id.slice(6, 8)}`, n = (Date.parse(date) - Date.parse(d)) / 864e5, [, ven, no] = id.split('-'); return n > 0 && n <= 3 ? `<a class="simb" href="#/race/${id}"><img src="${v.thumb}" alt="" width="76" height="76"><span><b>${+id.slice(4, 6)}/${+id.slice(6, 8)} ${ven}${+no}R ${v.name}</b><small>展開の動画（発走前の想定）は、このレースのページで見られます</small></span><i aria-hidden="true"></i></a>` : ''; }).join('');
 // 再生の画面。動画は押すまで読まない。最初は音を切っておく。片づける関数を返す
 export function openSim(r, box, close) {
   const v = simOf(r.id); if (!v) return null; const out = Object.values(r.entries || {}).filter(e => /取消|除外/.test(e.out || ''));

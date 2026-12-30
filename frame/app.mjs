@@ -11,7 +11,7 @@ import { ladder, COLOR, INK, EDGE } from './waku.mjs';
 import { scope, gate, onPhoto, reading, core, word } from './scope.mjs';
 import { flow, isLeft, isNight } from './flow.mjs';
 import { LOGO } from './logo.mjs';
-import { simCard, simNews, openSim } from './sim.mjs';
+import { simCard, openSim } from './sim.mjs';
 import { bodyLine, waitNote, ABOUT } from './body.mjs';
 import { tagOf, textOf, movers, lineOf, noteOf, riskNote, axisNote, TITLE } from './move.mjs';
 
@@ -92,9 +92,8 @@ function home() {
   const day = Object.values(db).filter(r => r.date === date).map(r => raceView(r, Date.now(), model())), vs = day.filter(v => !isOff(v)).sort((a, b) => (a.post || '99') < (b.post || '99') ? -1 : a.post === b.post ? VENUES.indexOf(a.venue) - VENUES.indexOf(b.venue) : 1), done = v => v.result || !(v.left > -5);
   const [d, w] = date ? jday(date) : ['―', ''], next = vs.find(v => !done(v)), ot = vs.filter(v => v !== next), later = ot.filter(v => !done(v)), past1 = ot.filter(done), hd = (t, n) => `<div class="hd"><h2>${t}</h2><small>${n}レース</small></div>`;
   const head = `<header class="bar">${LOGO}<button class="day" data-act="days" aria-label="開催日を選ぶ"><b class="n">${d}</b>${w}${ico('M7 10l5 5 5-5', DIM, 18)}</button>${RELOAD}</header>`;
-  const film = simNews(date);
-  if (!vs.length) return head + `<div class="ph0">${onPhoto({ bright: true })}</div><p class="dash">${day.length ? `この日は、${MIN_FIELD}頭以上のレースがありません。` : got.has(date) ? '南関のレースがまだ入っていません。<br>開催日の朝8時から自動で入ります。' : '読み込み中…'}</p>${film}`;
-  return head + `${next ? lead1(next) : sumUp(vs, d)}${film}${later.length ? `<div class="hdr">${hd('このあとのレース', later.length)}<span class="rl">${when(isToday(date) && oddsAt())}</span></div>${later.map(row).join('')}` : ''}${past1.length ? `<div class="hdr">${hd('終わったレース', past1.length)}${later.length ? '' : `<span class="rl">${when(isToday(date) && next && oddsAt())}</span>`}</div>${[...past1].reverse().map(row).join('')}` : ''}<p class="note">南関の${MIN_FIELD}頭以上のレースだけです。${info.odds_ok ? `オッズの更新 ${clock(Date.parse(info.odds_ok))}` : ''}</p>`;
+  if (!vs.length) return head + `<div class="ph0">${onPhoto({ bright: true })}</div><p class="dash">${day.length ? `この日は、${MIN_FIELD}頭以上のレースがありません。` : got.has(date) ? '南関のレースがまだ入っていません。<br>開催日の朝8時から自動で入ります。' : '読み込み中…'}</p>`;
+  return head + `${next ? lead1(next) : sumUp(vs, d)}${later.length ? `<div class="hdr">${hd('このあとのレース', later.length)}<span class="rl">${when(isToday(date) && oddsAt())}</span></div>${later.map(row).join('')}` : ''}${past1.length ? `<div class="hdr">${hd('終わったレース', past1.length)}${later.length ? '' : `<span class="rl">${when(isToday(date) && next && oddsAt())}</span>`}</div>${[...past1].reverse().map(row).join('')}` : ''}<p class="note">南関の${MIN_FIELD}頭以上のレースだけです。${info.odds_ok ? `オッズの更新 ${clock(Date.parse(info.odds_ok))}` : ''}</p>`;
 }
 // 全レースが終わった日：発走前に固定した結論だけで、来たかどうかを数える
 function sumUp(vs, d) {
