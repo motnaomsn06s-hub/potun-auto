@@ -1,0 +1,6 @@
+// 南関の全レースの出馬表と結果を手元で数えるために書き出す（公式の月次から。オッズは入れない）
+process.on('unhandledRejection', e => { console.log('文字 誤り', e); process.exit(1); });
+import { gzipSync } from 'node:zlib'; import { load } from './load.mjs'; import { readFileSync, readdirSync } from 'node:fs';
+const db = new Map(load().map(r => [r.id, r])); for (const f of readdirSync('shotodds/live').filter(f => f.startsWith('day-'))) for (const r of Object.values(JSON.parse(readFileSync('shotodds/live/' + f)).races)) db.set(r.id, { ...db.get(r.id), ...r });
+const out = [...db.values()].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1).map(r => ({ i: r.id, d: r.date, v: r.venue, n: r.no, m: r.dist, g: r.going || '', c: r.corners || (r.corner ? [r.corner] : []), t: r.name || '', e: Object.values(r.entries || {}).map(e => [e.no, e.waku, e.name, e.place || 0, e.time || '', e.last3f || 0, e.jockey || '', e.sex || '', e.age || 0, e.bw || 0, e.pop || 0, e.trainer || '', e.rec || null, e.out || '', e.mv || 0]) }));
+console.log('文字', out.length, out[0].d, out.at(-1).d, JSON.stringify(out.at(-1)).slice(0, 700)); const b = gzipSync(JSON.stringify(out), { level: 9 }).toString('base64'); for (let i = 0; i < b.length; i += 8000) console.log('PNG nar ' + b.slice(i, i + 8000)); await new Promise(r => process.stdout.write('\n', r));
