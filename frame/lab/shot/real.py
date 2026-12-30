@@ -20,5 +20,5 @@ for r in sorted(day.values(), key=lambda r: r['post']):
     c.commit(); clock[0] = post - timedelta(seconds=150)
     if clock[0] < NOW: f.fix([p], clock[0])
     if post + timedelta(minutes=12) < NOW: c.execute('UPDATE frame_races SET payload=%s WHERE race_id=%s', (json.dumps(full), r['id'])); c.commit()
-clock[0] = NOW; f.cache.v.clear(); q = f.day(); print('文字 起動', port, D, len(q['races']), {k[-2:]: {n: e['mv']['w'] + str(e['mv']['n']) for n, e in r['entries'].items() if e.get('mv')} for k, r in sorted(q['races'].items())} if hasattr(f, '_gone') else '', flush=True)
+[f._set(c, f'month_{k}_2026-{m:02d}', 'x') for m in range(1, 13) for k in ('ok', 't')]; c.commit(); clock[0] = NOW; f.cache.v.clear(); q = f.day(); print('文字 起動', port, D, len(q['races']), {k[-2:]: {n: e['mv']['w'] + str(e['mv']['n']) for n, e in r['entries'].items() if e.get('mv')} for k, r in sorted(q['races'].items())} if hasattr(f, '_gone') else '', flush=True)
 exec((lambda s: s[s.index('class H('):])(open('frame/lab/shot/serve.py').read()))
