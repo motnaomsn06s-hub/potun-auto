@@ -30,6 +30,15 @@ class FramePostgres(unittest.TestCase):
             f.cache.v.clear(); s = c.get('/api/frame/score').json; self.assertEqual((len(s['rows']), s['wait'], s['rows'][0]['pick']), (1, 0, call['pick'])); self.assertEqual(c.get('/api/frame/day?date=2026-12-21').json['races']['20261221-大井-11']['call'], call)
             r = c.get('/api/frame/form?id=20261221-大井-11').json; self.assertTrue(r['ok'] and r['runs']['テスト2']); self.assertEqual(c.get('/api/frame/form?id=x').status_code, 400)
 
+    def test_runs_from_the_central_circuit(self):
+        import frame_jra as J, test_frame_jra as Q
+        a = self.a; now = [T.T(9, 0)]; files = {'race': T.race_zip(), 'odds': T.odds_zip()}; f = T.F.Frame(a.con, lambda k: (files[k], ''), lambda: now[0]); f.month = lambda *x: None; f.step(); e = f.day()['races']['20261221-大井-11']['entries']['1']
+        f.jra = lambda tag: (J.seal(Q.bundle([[e['name'], 2026 - e['age'], [Q.RUN]], *[[f'馬{i}', 2020, [Q.RUN]] for i in range(450)]]), bytes.fromhex(f.jra_status()['pub'])), 'e1')
+        now[0] += timedelta(minutes=30); [a._leased_work('frame', f.step) for _ in range(3)]
+        with patch.object(a, 'FRAME', f):
+            c = a.app.test_client(); s = c.get('/api/frame/jra').json; self.assertEqual((s['ok'], s['horses'], s['error']), (True, 451, '')); self.assertEqual(sorted(s), ['error', 'horses', 'loaded', 'ok', 'pub', 'tried']); self.assertEqual(c.get('/api/frame/form?id=20261221-大井-11').json['away'], {e['name']: [Q.RUN]})
+            f.jra = lambda tag: (b'x' * 200, 'e2'); now[0] += timedelta(minutes=61); [f.step() for _ in range(3)]; s = c.get('/api/frame/jra').json; self.assertEqual(s['horses'], 451); self.assertIn('ValueError', s['error'])
+
     def test_pages(self):
         c = self.a.app.test_client(); r = c.get('/'); self.assertIn('SCOPE FRAME', r.get_data(as_text=True)); r.close()
         r = c.get('/potun'); self.assertIn('api/status', r.get_data(as_text=True)); r.close()      # 前の地方版も開ける

@@ -50,9 +50,35 @@ export function power(r, history, fm) {
   const rows = list.map((x, i) => ({ ...x.f, score: s[i], z: (s[i] - m) / sd, point: Math.round(50 + 10 * (s[i] - m) / sd) })).sort((a, b) => b.score - a.score || a.no - b.no);
   rows.forEach((x, i) => { x.rank = i + 1; }); return { rows, n: list.length };
 }
+// 南関の走りだけでは出せない項目を、中央のダートでの近走から出す。中央の数字はそのまま使わず、過去の転入馬が南関で実際に出した数字に置き換える。
+// 2025年7月〜2026年12月に中央から南関へ来た馬の、南関での最初の3走まで4,129走から決めた（芝での近走は、南関での走りとほとんど関係がなかったので使わない）
+// 並びは [もとの値, 自分の値, タイム, クラス, 中央所属]。クラスは 未勝利0・1勝1・2勝2・3勝3・オープン4
+// b（距離適性）は「近い距離でいちばん良かった1走」なので、1走ごとの予想に、3走のうちの最良と平均の差 0.57 を足してある
+export const AWAY = { sp: [.608, 0, .351, .408, .807], lf: [.103, .183, .077, .134, .129], mg: [-.575, .224, .026, -.061, -.037], pl: [-.238, .256, 0, -.017, -.03], st: [.248, .355, 0, 0, .019], b: [-.349, .138, .058, -.127, -.153] };
+export const OLD_AWAY = 400, dirt = x => x.sf === 'ダ';
+export function awayRaw(r, e, runs) {
+  const k = runs.filter(x => dirt(x) && x.d < r.date).slice(0, 5); if (!k.length || !r.dist) return null; const w = k.map((x, i) => .8 ** i * Math.exp(-Math.abs(x.m - r.dist) / 800)), jra = /^JRA/.test(e.trainer || '') ? 1 : 0;
+  const me = f => { const q = k.map((x, i) => [f(x), w[i]]).filter(z => z[0] != null && Number.isFinite(z[0])); return q.length ? q.reduce((a, z) => a + z[0] * z[1], 0) / q.reduce((a, z) => a + z[1], 0) : null; }, pos = (v, n) => v == null || n < 2 ? null : (v - 1) / (n - 1);
+  const sp = avg(k.map(x => x.sp)), lv = me(x => x.lv ?? 0), to = (c, own) => own == null || (c[2] && sp == null) ? null : c[0] + c[1] * own + c[2] * (sp ?? 0) + c[3] * lv + c[4] * jra, near = k.filter(x => Math.abs(x.m - r.dist) <= 200).map(x => to(AWAY.b, x.b == null ? null : -Math.min(x.b, 5)));
+  const st = to(AWAY.st, me(x => pos(x.s, x.f)));
+  return { spM: sp == null ? null : to(AWAY.sp, 0), lfM: to(AWAY.lf, avg(k.map(x => x.lf))), near: best(near), gap: -Math.min(4, Math.abs(k[0].m - r.dist) / 200), mg: to(AWAY.mg, me(x => x.b == null ? null : -Math.min(x.b, 5) / x.m * 1000)), pl: to(AWAY.pl, me(x => { const p = pos(x.p, x.f); return p == null ? null : -p; })), st: st == null ? null : -st };
+}
 // レース1つ → { 馬番: { items:{項目:点}, runs:[近い5走], style } }。点は50がこのレースの平均、材料のない項目は null
-export function abilities(r, history, jockeys = {}) {
+export function abilities(r, history, jockeys = {}, away = {}) {
   const list = formZ(r, history, jockeys), out = Object.fromEntries(list.map(x => [x.no, { items: {}, runs: x.runs, style: styleOf(x.runs) }]));
   for (const [g] of ITEMS) spread(list, x => { const q = Object.entries(PARTS[g]); return q.some(([k]) => x.z[k] != null) ? q.reduce((s, [k, w]) => s + w * (x.z[k] ?? 0), 0) : null; }, (x, v) => { out[x.no].items[g] = v == null ? null : Math.round(50 + 10 * v); });
-  return out;
+  fill(r, list, out, away); return out;
+}
+// 「―」の項目だけを埋める。ほかの馬の点は動かさない。比べる相手は、そのレースの南関の走りがある馬（3頭より少ないときは、中央から出した馬も入れて比べる）
+const FILL = ['time', 'agari', 'dist', 'prev', 'front'];
+function fill(r, list, out, away) {
+  const by = new Map(Object.values(r.entries || {}).map(e => [e.no, e])), raw = new Map();
+  for (const x of list) { const e = by.get(x.no), v = away?.[e.name]?.filter(q => q.d < r.date) || []; if (v.length) out[x.no].away = v.slice(0, Math.max(0, 5 - x.runs.length)); if (v.length && !x.runs.length) { const q = awayRaw(r, e, v); if (q) raw.set(x.no, q); } }
+  if (!raw.size) return; const val = (x, k) => raw.get(x.no)?.[k] ?? x.raw[k];
+  const ruler = (own, all) => { const v = nums(own).length >= 3 ? nums(own) : nums(all); if (v.length < 3) return null; const m = mean(v), s = Math.sqrt(mean(v.map(q => (q - m) ** 2))); return s > 1e-6 ? [m, s] : null; }, on = (z, q) => z && q != null && Number.isFinite(q) ? clip((q - z[0]) / z[1], -3, 3) : null, home = list.filter(x => !raw.has(x.no));
+  for (const g of FILL) {
+    const keys = Object.entries(PARTS[g]), z = Object.fromEntries(keys.map(([k]) => [k, ruler(home.map(x => x.raw[k]), list.map(x => val(x, k)))])), sum = x => { const q = keys.map(([k, w]) => [on(z[k], val(x, k)), w]); return q.some(a => a[0] != null) ? q.reduce((s, a) => s + a[1] * (a[0] ?? 0), 0) : null; }, key = keys.map(k => k[0]).filter(k => k !== 'gap');
+    const t = ruler(home.map(sum), list.map(sum));
+    for (const x of list) if (out[x.no].items[g] == null && (raw.has(x.no) ? key.some(k => raw.get(x.no)[k] != null) : true)) { const v = on(t, sum(x)); if (v == null) continue; out[x.no].items[g] = Math.round(50 + 10 * v); if (raw.has(x.no)) (out[x.no].from ||= {})[g] = 1; }
+  }
 }

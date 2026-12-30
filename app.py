@@ -10,6 +10,7 @@ import threading,random
 import roi as roi_eval
 import favorite_audit
 import signal_eval
+import frame_jra
 from frame_feed import Frame,report as frame_report
 from nar_pages import (parse_venue_days,parse_race_list,parse_payouts,parse_win_place,parse_today_grid,
                        cancelled_races,stored_baba,VENUE_NAMES)
@@ -1589,7 +1590,7 @@ def due(capture=True,maintenance=True,async_capture=False):
 # FRAME SCOPE（南関専用）がトップ画面。以前の地方版は /potun にそのまま残す。
 def _frame_model():
  rep=frame_report() or {};m=rep.get("model");return {**m,"jockeys":((rep.get("next") or {}).get("form") or {}).get("jockeys") or {}} if m else None
-FRAME=Frame(con,model=_frame_model,start="2026-12-25")  # 本人の希望で、画面に出すのは12/25の開催から
+FRAME=Frame(con,model=_frame_model,start="2026-12-25",jra=frame_jra.download)  # 本人の希望で、画面に出すのは12/25の開催から
 FRAME_FILES={x:"text/javascript" for x in ("app.mjs","view.mjs","nar.mjs","frame.mjs","dansou.mjs","model.mjs","stats.mjs","verify.mjs","rules.mjs","patterns.mjs","form.mjs","evolve.mjs","waku.mjs","scope.mjs","flow.mjs","logo.mjs","axis.mjs","move.mjs","sim.mjs","body.mjs","ability.mjs","horse.mjs")}|{"app.css":"text/css","fonts.css":"text/css","icon.png":"image/png","top.webp":"image/webp"}
 FRAME_VERSION=re.sub(r"[^0-9a-zA-Z]","",(os.environ.get("RENDER_GIT_COMMIT") or "")[:10]) or "dev"
 @app.route("/")
@@ -1631,6 +1632,11 @@ def frame_form():
  # 指数と展開に使う近走（公式の月次ファイルからためたもの）
  if not re.fullmatch(r"\d{8}-(浦和|船橋|大井|川崎)-\d{2}",request.args.get("id") or ""):return jsonify(ok=False,error="bad id"),400
  try:return jsonify(FRAME.view_form(request.args["id"]))
+ except Exception as e:return jsonify(ok=False,error=f"{type(e).__name__}: {str(e)[:200]}"),503
+@app.route("/api/frame/jra")
+def frame_jra_state():
+ # 中央の近走を閉じるための鍵（公開してよいほう）と、入っている頭数。中身は出さない
+ try:return jsonify(FRAME.jra_status())
  except Exception as e:return jsonify(ok=False,error=f"{type(e).__name__}: {str(e)[:200]}"),503
 @app.route("/api/frame/score")
 def frame_score():

@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 import frame_call
 import frame_form
+import frame_jra
 
 JST = timezone(timedelta(hours=9))
 BASE = "https://www.keiba.go.jp/KeibaWeb/DataDownload/"
@@ -40,7 +41,8 @@ CREATE TABLE IF NOT EXISTS frame_odds(race_id TEXT,at TEXT,payload TEXT,PRIMARY 
 CREATE TABLE IF NOT EXISTS frame_state(k TEXT PRIMARY KEY,v TEXT);
 CREATE TABLE IF NOT EXISTS frame_calls(race_id TEXT PRIMARY KEY,date TEXT,at TEXT,fixed_at TEXT,payload TEXT);
 CREATE TABLE IF NOT EXISTS frame_runs(horse TEXT,race_id TEXT,date TEXT,payload TEXT,PRIMARY KEY(horse,race_id));
-CREATE TABLE IF NOT EXISTS frame_away(horse TEXT PRIMARY KEY,date TEXT,venue TEXT)
+CREATE TABLE IF NOT EXISTS frame_away(horse TEXT PRIMARY KEY,date TEXT,venue TEXT);
+CREATE TABLE IF NOT EXISTS frame_jra(horse TEXT,born INTEGER,payload TEXT,PRIMARY KEY(horse,born))
 """
 
 
@@ -330,6 +332,11 @@ class Cache:
             with self.lock: self.busy.pop(key, None)
             job.set()
 
+    def forget(self, kind):
+        """その種類の控えを捨てる。次に開いた人が新しいものを作る"""
+        with self.lock:
+            for k in [k for k in self.v if k[0] == kind]: self.v.pop(k)
+
     def renew(self, key, stale, make):
         """新しいデータが入ったとき、最近見られている画面だけその場で作り直す。更新を押した人に、1つ前のものを返さないため"""
         with self.lock: hit = self.v.get(key)
@@ -345,8 +352,8 @@ class Cache:
 
 
 class Frame:
-    def __init__(self, con, fetch=download, clock=lambda: datetime.now(JST), model=lambda: None, start=""):
-        self.con, self.fetch, self.clock, self.model, self.ready, self.cache, self.start = con, fetch, clock, model, False, Cache(), start      # start より前の日は画面に出さない（記録は残す）
+    def __init__(self, con, fetch=download, clock=lambda: datetime.now(JST), model=lambda: None, start="", jra=None):
+        self.jra = jra; self.con, self.fetch, self.clock, self.model, self.ready, self.cache, self.start = con, fetch, clock, model, False, Cache(), start      # start より前の日は画面に出さない（記録は残す）
 
     def init(self):
         c = self.con()
@@ -385,6 +392,7 @@ class Frame:
             seen, gap = when("seen_at"), (now - last).total_seconds() if last else 1e9
             watched = seen is not None and (now - seen).total_seconds() < 180          # 誰かが見ている間は、近走の取り込みを10分に1回までにする
             month = month_due(now, posts, st) if gap >= (600 if watched else MIN_GAP) else None
+            if not month and self.jra and frame_jra.due(now, posts, st): return self.central(now, st)
             if not month: return "fix:" + ",".join(fixed) if fixed else None
             return self.month(month, now)
         c = self.con()                                # 取りに行く前に時刻を残す（失敗しても間隔を守る）
@@ -461,6 +469,37 @@ class Frame:
         try: return self.cache.get(("mv", date), 300, 3600, make)
         except Exception: return {}
 
+    def central(self, now, st):
+        """中央での近走（能力値の画面だけに使う）。失敗しても、ほかの取り込みには響かない"""
+        c = self.con(); tag, n, err = st.get("jra_tag", ""), 0, ""
+        try:
+            self._set(c, "jra_try", now.isoformat()); c.commit(); key = frame_jra.private(c, st, self._set)
+            try:
+                blob, new = self.jra(tag)
+                if blob:
+                    part = []
+                    def put():
+                        c.execute("INSERT INTO frame_jra(horse,born,payload) VALUES " + ",".join(["(%s,%s,%s)"] * len(part)) + " ON CONFLICT(horse,born) DO UPDATE SET payload=EXCLUDED.payload", [v for x in part for v in x])
+                    for x in frame_jra.rows(frame_jra.unseal(blob, key)):
+                        part.append(x); n += 1
+                        if len(part) == 200: put(); part.clear()
+                    if part: put()
+                    self._set(c, "jra_tag", new); self._set(c, "jra_ok", now.isoformat())
+            except Exception as e:
+                c.close(); c = self.con(); err = f"{type(e).__name__}: {str(e)[:200]}"
+            self._set(c, "jra_error", err); c.commit()
+        finally: c.close()
+        if n: self.cache.forget("form")
+        return f"jra:{'ERR ' + err if err else n}"
+
+    def jra_status(self):
+        """相手側の鍵（公開してよいほう）と、入っている頭数"""
+        if not self.ready: self.init()
+        c = self.con()
+        try: st = self._state(c); key = frame_jra.private(c, st, self._set); n = c.execute("SELECT COUNT(*) AS n FROM frame_jra").fetchone()["n"]
+        finally: c.close()
+        return {"ok": True, "pub": frame_jra.x25519(key).hex(), "horses": n, "loaded": st.get("jra_ok"), "tried": st.get("jra_try"), "error": st.get("jra_error", "")}
+
     def view_fs(self, date):
         """その日の {レース: {馬番: 近走の分}}。画面と結論の固定が同じ数字を使う。取れなくても、どちらも止めない（近走の分は0になる）"""
         old = date < self.clock().date().isoformat()
@@ -534,8 +573,14 @@ class Frame:
                 for y in c.execute(f"SELECT horse,payload FROM frame_runs WHERE horse IN ({','.join(['%s'] * len(names))}) AND date<%s ORDER BY date DESC", (*names, r["date"])).fetchall():
                     v = out.setdefault(y["horse"], [])
                     if len(v) < 8: v.append(json.loads(y["payload"]))
+            away = {}
+            if names:      # 中央での近走（その日より前の400日以内）。同じ名前の別の馬と取り違えないよう、生まれた年も合わせる
+                born, first = {e["name"]: int(r["date"][:4]) - e["age"] for e in r["entries"].values() if e.get("name") and e.get("age")}, (datetime.fromisoformat(r["date"]) - timedelta(days=frame_form.OLD)).date().isoformat()
+                for y in c.execute(f"SELECT horse,born,payload FROM frame_jra WHERE horse IN ({','.join(['%s'] * len(names))})", names).fetchall():
+                    v = [x for x in json.loads(y["payload"]) if first <= x["d"] < r["date"]][:5] if born.get(y["horse"]) == y["born"] else []
+                    if v: away[y["horse"]] = v
             st = self._state(c)
-            return {"ok": True, "runs": out, "months": sum(k.startswith("month_ok_") for k in st), "timed": sum(k.startswith("month_t_") for k in st)}
+            return {"ok": True, "away": away, "runs": out, "months": sum(k.startswith("month_ok_") for k in st), "timed": sum(k.startswith("month_t_") for k in st)}
         finally:
             c.close()
 
