@@ -21,6 +21,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 
 import frame_call
+import frame_form
 
 JST = timezone(timedelta(hours=9))
 BASE = "https://www.keiba.go.jp/KeibaWeb/DataDownload/"
@@ -253,12 +254,12 @@ def month_due(now, posts, state):
 
 # ---------------------------------------------------------------- いつ取るか
 def odds_due(now, posts, last):
-    """オッズを取るべきか。発走15分前・10分前に1回ずつ、6分半前からは間隔をあけて2分前まで続ける。"""
+    """オッズを取るべきか。発走15分前・10分前に1回ずつ、6分半前からは間隔をあけて1分半前まで続ける。"""
     if last and (now - last).total_seconds() < MIN_GAP:
         return False
     for t in posts:
         m, prev = (t - now).total_seconds() / 60, (t - last).total_seconds() / 60 if last else 1e9
-        if 2.0 <= m <= 6.5: return True
+        if 1.5 <= m <= 6.5: return True
         if 13 <= m <= 15.5 and prev > 15.5: return True
         if 8.5 <= m <= 10.5 and prev > 10.5: return True
     return False
@@ -460,6 +461,25 @@ class Frame:
         try: return self.cache.get(("mv", date), 300, 3600, make)
         except Exception: return {}
 
+    def view_fs(self, date):
+        """その日の {レース: {馬番: 近走の分}}。画面と結論の固定が同じ数字を使う。取れなくても、どちらも止めない（近走の分は0になる）"""
+        old = date < self.clock().date().isoformat()
+        try: return self.cache.get(("fs", date), 3600 if old else 120, 86400 if old else 300, lambda: self.forms(date))
+        except Exception: return {}
+
+    def forms(self, date):
+        m = self.model() or {}; w = (m.get("axis") or {}).get("form")
+        if not w: return {}
+        c = self.con()
+        try:
+            rs = [json.loads(x["payload"]) for x in c.execute("SELECT payload FROM frame_races WHERE date=%s", (date,)).fetchall()]; rs = [r for r in rs if sum(not e.get("out") for e in (r.get("entries") or {}).values()) >= frame_call.MIN_FIELD]
+            names = sorted({e["name"] for r in rs for e in r["entries"].values() if e.get("name")}); first = (datetime.fromisoformat(date) - timedelta(days=frame_form.OLD)).date().isoformat(); runs = {}
+            for i in range(0, len(names), 200):
+                q = names[i:i + 200]
+                for x in c.execute(f"SELECT horse,payload FROM frame_runs WHERE horse IN ({','.join(['%s'] * len(q))}) AND date>=%s AND date<%s", (*q, first, date)).fetchall(): runs.setdefault(x["horse"], []).append(json.loads(x["payload"]))
+        finally: c.close()
+        return {r["id"]: {str(k): v for k, v in frame_form.scores(r, runs, m.get("jockeys") or {}, w).items()} for r in rs}
+
     def moves(self, c, rs):
         """レースごとに {馬番: moved の結果}"""
         names = sorted({e["name"] for r in rs for e in (r.get("entries") or {}).values() if e.get("name")}); runs, away, old = {}, {}, self._aways()
@@ -491,9 +511,12 @@ class Frame:
                 first = next((s for s in snaps if left(s) > left(ok[0])), None)
                 for no, x in self.view_moves(r["date"]).get(r["id"], {}).items():
                     if no in r["entries"]: r["entries"][no]["mv"] = x
-                j = frame_call.judge(r, ok[0]["odds"], first and first["odds"]["win"], self.model())
+                for no, x in self.view_fs(r["date"]).get(r["id"], {}).items():
+                    if no in r["entries"]: r["entries"][no]["fs"] = x
+                q = frame_call.chances(r, ok[0]["odds"], self.model())
+                j = frame_call.judge(r, ok[0]["odds"], first and first["odds"]["win"], self.model(), {x["no"]: x["p"] for x in q} if q else None)
                 if not j: j = {"level": "skip", "rule": frame_call.RULE, "none": True}
-                j["axis"] = frame_call.axis(r, ok[0]["odds"], self.model())
+                j["axis"] = frame_call.axis(r, ok[0]["odds"], self.model(), q)
                 c.execute("INSERT INTO frame_calls(race_id,date,at,fixed_at,payload) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(race_id) DO NOTHING", (r["id"], r["date"], ok[0]["at"], now.isoformat(), json.dumps(j, ensure_ascii=False))); done.append(r["id"])
             c.commit()
         finally:
@@ -601,18 +624,20 @@ class Frame:
             recorded = c.execute("SELECT COUNT(*) AS n FROM frame_races r WHERE payload LIKE %s AND EXISTS(SELECT 1 FROM frame_odds o WHERE o.race_id=r.race_id)", ('%"pay"%',)).fetchone()["n"]
         finally:
             c.close()
-        races, mv = {}, self.view_moves(date) if rows else {}
+        races, mv, fs = {}, self.view_moves(date) if rows else {}, self.view_fs(date) if rows else {}
         for x in rows:
             s, last = snaps.get(x["race_id"], []), json.loads(x["latest"]) if x["latest"] else None
             if last and all(y["at"] != last["at"] for y in s): s = sorted(s + [last], key=lambda y: datetime.fromisoformat(y["at"]))
             races[x["race_id"]] = {**json.loads(x["payload"]), "snaps": s, "call": calls.get(x["race_id"])}
             for no, m in mv.get(x["race_id"], {}).items():
                 if no in (races[x["race_id"]].get("entries") or {}): races[x["race_id"]]["entries"][no]["mv"] = m
+            for no, v in fs.get(x["race_id"], {}).items():
+                if no in (races[x["race_id"]].get("entries") or {}): races[x["race_id"]]["entries"][no]["fs"] = v
         err = st.get("odds_error") or st.get("race_error") or ""
         return {"ok": True, "date": date, "dates": dates, "races": races, "recorded": recorded, "error": err, "odds_ok": st.get("odds_ok"), "race_ok": st.get("race_ok"), "now": self.clock().isoformat()}
 
 
-REPORT_URL = "https://raw.githubusercontent.com/motnaomsn06s-hub/potun-auto/frame-report/report.json"
+REPORT_URL = "https://raw.githubusercontent.com/motnaomsn06s-hub/potun-auto/frame-report-4/report.json"
 _report = {"at": None, "data": None}
 
 

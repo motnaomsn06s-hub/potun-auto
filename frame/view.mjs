@@ -8,13 +8,13 @@ import { MODEL } from './model.mjs';
 
 export const postMs = r => r.post ? Date.parse(`${r.date}T${r.post}:00+09:00`) : null;
 // 判定盤面：発走15〜3分前のうち、5分前に最も近いオッズ。まだなければ最新で「現在盤面の読み」
-// 次にオッズを取りに行く時刻。サーバーの決まり（frame_feed.py の odds_due）と同じで、発走15分前と10分前に1回ずつ、6分半前から2分前までは2分あまりおき
+// 次にオッズを取りに行く時刻。サーバーの決まり（frame_feed.py の odds_due）と同じで、発走15分前と10分前に1回ずつ、6分半前から1分半前までは2分あまりおき
 export function nextOdds(posts, last, now) {
   const free = (last || 0) + 125e3, c = [];
   for (const p of posts) {
     const at = m => p - m * 6e4;
     for (const [a, b] of [[15.5, 13], [10.5, 8.5]]) if (now < at(a) || (now < at(b) && !(last >= at(a)))) c.push(Math.max(now, at(a), free));
-    if (now < at(2)) { const t = Math.max(now, at(6.5), free); if (t < at(2)) c.push(t); }
+    if (now < at(1.5)) { const t = Math.max(now, at(6.5), free); if (t < at(1.5)) c.push(t); }
   }
   return c.length ? Math.min(...c) : null;
 }

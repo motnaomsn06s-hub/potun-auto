@@ -5,7 +5,7 @@
 """
 import math
 
-RULE = 3                       # frame/rules.mjs の RULE と同じ
+RULE = 4                       # frame/rules.mjs の RULE と同じ
 MIN_FIELD, EXTREME, SEE, GAP = 11, 90, 1.0, 1.3
 MODEL = {"source": "仮", "lambda": 0.65, "top3": [0.76, 0.65], "bias": [0.0735, 0.1065, 0.0271, -0.0118, 0.0478], "sd": [0.0636, -0.0550, -0.0044],
          "place": [0, 0, 0], "um": [0, 0, 0], "wide": [0, 0, 0], "pullHot": None}
@@ -26,7 +26,7 @@ def horses_of(race, odds):
     win, place, out = odds.get("win") or {}, odds.get("place") or {}, []
     for e in sorted((race.get("entries") or {}).values(), key=lambda e: e["no"]):
         n = str(e["no"]); p = place.get(n) or [None, None]
-        out.append({"no": e["no"], "waku": e["waku"], "win": win.get(n), "pmin": p[0], "pmax": p[1], "gone": len(win) >= 3 and win.get(n) is None, "new": first_run(e)})
+        out.append({"no": e["no"], "waku": e["waku"], "win": win.get(n), "pmin": p[0], "pmax": p[1], "gone": len(win) >= 3 and win.get(n) is None, "new": first_run(e), "fs": e.get("fs") or 0})
     return out
 
 
@@ -89,8 +89,8 @@ def pulls(hs, odds, m):
     return {no: sum(v) / len(v) for no, v in out.items() if v}
 
 
-def judge(race, odds, base=None, model=None):
-    """判定盤面のオッズから結論を出す。材料が足りなければ None。base は最初の記録の単勝オッズ。"""
+def judge(race, odds, base=None, model=None, ps=None):
+    """判定盤面のオッズから結論を出す。材料が足りなければ None。base は最初の記録の単勝オッズ。ps は 馬番→3着以内の見込み（あれば優勢の馬をこれで選ぶ）。"""
     m = {**MODEL, **{k: v for k, v in (model or {}).items() if v is not None}}
     every = horses_of(race, odds); hs = runners(every); board = odds.get("waku") or {}
     if len(hs) < MIN_FIELD: return None
@@ -117,6 +117,7 @@ def judge(race, odds, base=None, model=None):
                 x, y = f(a), f(b)
                 if x is not None and y is not None and abs(x - y) >= 1e-9: score += 1 if x > y else -1
             pick = two[0] if score >= 0 else two[1]
+            if ps and two[0] in ps and two[1] in ps: pick = two[1] if ps[two[1]] > ps[two[0]] else two[0]
         return {"waku": w, "rank": mr.index(w) + 1, "winRank": wr.index(w) + 1, "gap": wr.index(w) - mr.index(w), "type": kind, "pick": pick, "z": z, "ratio": round(math.exp(raw - mean), 3), "sub": w in gone}
     every_frame = {w: build(w) for w in mr}; a, b = every_frame[mr[1]], every_frame[mr[2]]; main, other = (b, a) if b["gap"] > a["gap"] else (a, b)
     return {**main, "z": round(main["z"], 3), "win": mats[main["pick"]]["win"], "pickRank": mats[main["pick"]]["rank"], "other": other["waku"], "level": "skip" if main["sub"] or main["gap"] <= 0 else "see" if main["z"] >= SEE else "normal", "risk": [h["no"] for h in sorted(hs, key=lambda h: rank[h["no"]]) if rank[h["no"]] <= 3 and not h["new"] and not every_frame[h["waku"]]["sub"] and every_frame[h["waku"]]["z"] <= -GAP],
@@ -137,19 +138,34 @@ def _top3(p, l2, l3):
     return out
 
 
-def axis(race, odds, model=None):
-    """軸馬（frame/axis.mjs と同じ式）。重みがまだ決まっていないか、材料が足りなければ None。"""
-    m = {**MODEL, **{k: v for k, v in (model or {}).items() if v is not None}}; w = (m.get("axis") or {}).get("w")
+def _place_ratio(hs, p, m):
+    """複勝での売れ方：複勝シェア÷単勝シェアを、同じ単勝の馬の平均で割ったもの（1.0＝ふつう）"""
+    mids = [2 / (h["pmin"] + (h["pmax"] or h["pmin"])) if h["pmin"] else None for h in hs]; S = sum(x or 0 for x in mids); out = {}
+    for h, q, x in zip(hs, p, mids): l = math.log(q); out[h["no"]] = None if x is None or not S else x / S / q / math.exp(_dot([1, l, l * l], m["place"]))
+    return out
+
+
+def chances(race, odds, model=None):
+    """1頭ずつの、3着以内に来る見込み（frame/axis.mjs の chances と同じ式）。重みがまだ決まっていないか、材料が足りなければ None。"""
+    m = {**MODEL, **{k: v for k, v in (model or {}).items() if v is not None}}; a = m.get("axis") or {}; w = a.get("w")
     every = horses_of(race, odds); hs = runners(every)
     if not w or len(hs) < AXIS_MIN: return None
     ep, ef = expected(hs, m["lambda"]); mk = market(odds.get("waku") or {}, ep)
     if not mk or len(mk[0]) < len(ep) * .9 or len(ef) < 4: return None
-    gone, t = {h["waku"] for h in every if h["gone"]}, _top3(win_probs(hs), *m["top3"]); order = sorted(range(len(hs)), key=lambda i: (hs[i]["win"], hs[i]["no"])); best = None
-    cap = lambda v: min(1.5, max(0.0, v))
+    wp = win_probs(hs); gone, t = {h["waku"] for h in every if h["gone"]}, _top3(wp, *m["top3"]); order = sorted(range(len(hs)), key=lambda i: (hs[i]["win"], hs[i]["no"])); out = []
+    cap = lambda v: min(1.5, max(0.0, v)); one = lambda v: 0 if v is None or not math.isfinite(v) else max(-1, min(1, v)); more = len(w) > 6; pl, rt = (pulls(hs, odds, m), _place_ratio(hs, wp, m)) if more else ({}, {})
     for k, i in enumerate(order):
         h, l = hs[i], math.log(t[i] / (1 - t[i])); f = h["waku"]; own = sum(x["waku"] == f for x in hs); E = ef[f]; e = math.log(E)
         pull = 0 if f in gone else math.log(max(mk[1].get(f, 0), 1e-6) / E) - _dot([1, e, e * e, own == 2, own >= 3], m["bias"])
         nx, pv = (hs[order[k + 1]] if k + 1 < len(order) else None), (hs[order[k - 1]] if k else None)
-        s = _dot([1, l, l * l * (1 if l > 0 else -1), max(-.7, min(.7, pull)), cap(math.log(nx["win"] / h["win"])) if nx else 0, cap(math.log(h["win"] / pv["win"])) if pv else 0], w); p = 1 / (1 + math.exp(-s))
-        if best is None or p > best["p"]: best = {"no": h["no"], "waku": f, "rank": k + 1, "win": h["win"], "p": p, "f": round(max(-.7, min(.7, pull)), 4)}
-    return {**best, "p": round(best["p"], 4), "grade": "high" if best["p"] >= .85 and best["f"] > -.07 else "mid" if best["p"] >= .7 else "low"}
+        x = [1, l, l * l * (1 if l > 0 else -1), max(-.7, min(.7, pull)), cap(math.log(nx["win"] / h["win"])) if nx else 0, cap(math.log(h["win"] / pv["win"])) if pv else 0]
+        if more: x += [one(pl.get(h["no"])), one(math.log(rt[h["no"]]) if rt.get(h["no"]) else None)]
+        p = 1 / (1 + math.exp(-_dot(x, w) - (h["fs"] if a.get("form") else 0)))
+        out.append({"no": h["no"], "waku": f, "rank": k + 1, "win": h["win"], "p": p, "f": round(max(-.7, min(.7, pull)), 4)})
+    return sorted(out, key=lambda x: (-x["p"], x["rank"]))
+
+
+def axis(race, odds, model=None, all=None):
+    """軸馬：見込みがいちばん高い1頭"""
+    q = all or chances(race, odds, model)
+    return {**q[0], "p": round(q[0]["p"], 4), "grade": "high" if q[0]["p"] >= .85 and q[0]["f"] > -.07 else "mid" if q[0]["p"] >= .7 else "low"} if q else None

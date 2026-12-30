@@ -9,13 +9,28 @@ from pathlib import Path
 
 import frame_call as C
 import frame_feed as F
+import frame_form
 import test_frame_feed as T
 
-JS = """import {judge,risky,RULE} from './frame/rules.mjs';import {axisOf} from './frame/axis.mjs';import {toHorses} from './frame/nar.mjs';import {MODEL} from './frame/model.mjs';import {runsOf} from './frame/form.mjs';
+JS = """import {judge,risky,RULE} from './frame/rules.mjs';import {axisOf,chances} from './frame/axis.mjs';import {formScores} from './frame/ability.mjs';import {toHorses} from './frame/nar.mjs';import {MODEL} from './frame/model.mjs';import {runsOf} from './frame/form.mjs';
 const c=[];for await(const x of process.stdin)c.push(x);const q=JSON.parse(Buffer.concat(c));
-console.log(JSON.stringify({axis:q.cases.map(x=>{const a=axisOf(toHorses(x.race,x.odds),x.odds.waku,{...MODEL,...x.model,axis:{w:q.w}});return a&&{no:a.no,waku:a.waku,rank:a.rank,win:a.win,p:a.p,grade:a.grade}}),rule:RULE,model:MODEL,runs:q.runs.map(runsOf),out:q.cases.map(x=>{const hs=toHorses(x.race,x.odds),n=hs.filter(h=>!h.scratched&&h.win>=1).length;const j=n>=11?judge(hs,x.odds,x.base,{...MODEL,...x.model}):null;const M={...MODEL,...x.model};return j&&{risk:risky(hs,x.odds.waku,M).map(h=>h.no),buys:M.pullHot==null?[]:j.mats.filter(h=>h.pull!=null&&h.pull>=M.pullHot).sort((a,b)=>b.pull-a.pull).map(h=>h.no),waku:j.main.waku,rank:j.main.rank,winRank:j.main.winRank,gap:j.main.gap,type:j.main.type,pick:j.main.pick.no,z:j.main.z,ratio:j.main.ratio,sub:j.main.sub,level:j.level,other:j.sub.waku,win:j.main.pick.win,pickRank:j.main.pick.rank}})}))"""
+console.log(JSON.stringify({axis:q.cases.map(x=>{const a=axisOf(toHorses(x.race,x.odds),x.odds.waku,{...MODEL,...x.model,axis:x.axis||{w:q.w}});return a&&{no:a.no,waku:a.waku,rank:a.rank,win:a.win,p:a.p,grade:a.grade}}),rule:RULE,model:MODEL,runs:q.runs.map(runsOf),fs:(q.fs||[]).map(x=>Object.fromEntries(formScores(x.race,x.runs,x.jockeys,q.form))),picks:q.cases.filter(x=>x.axis).map(x=>{const hs=toHorses(x.race,x.odds),m={...MODEL,...x.model,axis:x.axis},ps=chances(hs,x.odds,m),j=ps&&judge(hs,x.odds,x.base,m,new Map(ps.map(y=>[y.no,y.p])));return ps&&{ps:ps.map(y=>[y.no,y.p]),pick:j&&j.main.pick.no,ax:axisOf(hs,x.odds,m).no}}),out:q.cases.map(x=>{const hs=toHorses(x.race,x.odds),n=hs.filter(h=>!h.scratched&&h.win>=1).length;const j=n>=11?judge(hs,x.odds,x.base,{...MODEL,...x.model}):null;const M={...MODEL,...x.model};return j&&{risk:risky(hs,x.odds.waku,M).map(h=>h.no),buys:M.pullHot==null?[]:j.mats.filter(h=>h.pull!=null&&h.pull>=M.pullHot).sort((a,b)=>b.pull-a.pull).map(h=>h.no),waku:j.main.waku,rank:j.main.rank,winRank:j.main.winRank,gap:j.main.gap,type:j.main.type,pick:j.main.pick.no,z:j.main.z,ratio:j.main.ratio,sub:j.main.sub,level:j.level,other:j.sub.waku,win:j.main.pick.win,pickRank:j.main.pick.rank}})}))"""
 
 W = [-.04, .79, .1, 1.4, -.02, .04]
+FORM = [-.04, .07, .08, -.01, -.03, -.06, -.05, .05, -.18, -.01, -.05, -.07, -.08, -.02, -.01, -.13, -.004]
+NEW = {"w": [.11, .85, .13, .13, -.03, .11, 1.88, -.54], "form": FORM}
+
+
+def past(r):
+    """近走の分の試験に使う1レース。記録が欠けた馬、近走のない馬、中央の馬も混ぜる"""
+    n, es, runs = r.randint(9, 16), {}, {}
+    for i in range(1, n + 1):
+        es[str(i)] = {"no": i, "waku": (i + 1) // 2, "name": f"馬{i}", "jockey": f"騎{r.randint(1, 9)}", "sex": r.choice(["牡", "牝", "セン", ""]), "age": r.choice([None, 3, 4, 5, 8]), "bw": r.choice([None, 480, 455, 530]), "trainer": "JRA・甲" if r.random() < .1 else "大井・乙", "rec": [r.choice([None, [0, 0, 0, 0], [1, 0, 2, 5], [0, 1, 0, 9]]) for _ in range(3)], **({"out": "取消"} if r.random() < .05 else {})}
+        v = runs[f"馬{i}"] = []
+        for k in range(r.choice([0, 1, 3, 9])):
+            f = r.randint(5, 16); p = r.randint(1, f); v.append({"d": f"202{r.choice('56')}-{r.randint(1, 12):02d}-{r.randint(1, 28):02d}", "v": r.choice(["大井", "船橋", "川崎", "浦和"]), "m": r.choice([1200, 1400, 1600, 1800, 1201]), "g": r.choice(["良", "稍重", "重", "不良", None]), "f": f, "p": p, "b": r.choice([None, round(r.uniform(0, 7), 1)]), "s": r.choice([None, r.randint(1, f)]), "t": r.choice([None, round(r.uniform(72, 118), 1)]), "h": r.choice([None, round(r.uniform(36, 43), 1)])})
+        v[:] = sorted({x["d"]: x for x in v}.values(), key=lambda x: x["d"], reverse=True)      # 同じ日に2度は走らない
+    return {"race": {"id": "x", "date": "2026-12-29", "dist": r.choice([1200, 1600, 1800]), "entries": es}, "runs": runs, "jockeys": {f"騎{k}": .1 * k / 2 for k in range(1, 8)}}
 
 
 def case(r):
@@ -36,17 +51,31 @@ def case(r):
 class SameAsScreen(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node なし")
     def test_python_and_javascript_agree(self):
-        r = random.Random(3); cases = [case(r) for _ in range(300)]; race = F.read_zip(T.race_zip(done=True))["races"]["20261221-大井-11"]; race2 = {**race, "entries": {k: {**e, "time": "1277" if e["place"] == 1 else str(1277 + 4 * e["place"])} for k, e in race["entries"].items()}, "corners": ["(2,1),3,4", "9,2,1-(3,4)"], "corner": "9,2,1-(3,4)"}
-        out = subprocess.run(["node", "--input-type=module", "-e", JS], input=json.dumps({"w": W, "cases": cases, "runs": [race, race2]}).encode(), capture_output=True, cwd=Path(__file__).parent)
+        r = random.Random(3); cases = [case(r) for _ in range(300)]; extra = [case(r) for _ in range(150)]; back = [past(r) for _ in range(60)]
+        for x in extra:
+            x["axis"] = NEW
+            for e in x["race"]["entries"].values(): e["fs"] = round(r.uniform(-1, 1), 4)
+        cases += extra; race = F.read_zip(T.race_zip(done=True))["races"]["20261221-大井-11"]; race2 = {**race, "entries": {k: {**e, "time": "1277" if e["place"] == 1 else str(1277 + 4 * e["place"])} for k, e in race["entries"].items()}, "corners": ["(2,1),3,4", "9,2,1-(3,4)"], "corner": "9,2,1-(3,4)"}
+        out = subprocess.run(["node", "--input-type=module", "-e", JS], input=json.dumps({"w": W, "cases": cases, "fs": back, "form": FORM, "runs": [race, race2]}).encode(), capture_output=True, cwd=Path(__file__).parent)
         self.assertEqual(out.returncode, 0, out.stderr.decode()); js = json.loads(out.stdout)
         self.assertEqual(js["rule"], C.RULE)
         for k, v in C.MODEL.items(): self.assertEqual(js["model"][k], v, k)
         self.assertEqual(js["runs"], json.loads(json.dumps([F.runs_of(race), F.runs_of(race2)])))
-        for i, (x, a) in enumerate(zip(cases, js["axis"])):
+        for i, (x, a) in enumerate(zip(cases[:300], js["axis"])):
             b = C.axis(x["race"], x["odds"], {**x["model"], "axis": {"w": W}}); self.assertEqual(a is None, b is None, i)
             if a: self.assertEqual({k: a[k] for k in ("no", "waku", "rank", "win", "grade")}, {k: b[k] for k in ("no", "waku", "rank", "win", "grade")}, i); self.assertAlmostEqual(a["p"], b["p"], 3)
         self.assertGreater(sum(a is not None for a in js["axis"]), 200); self.assertGreater(sum(a is not None and a["rank"] > 1 for a in js["axis"]), 5); self.assertIsNone(C.axis(cases[0]["race"], cases[0]["odds"], {}))
-        got = 0
+        for i, (x, a) in enumerate(zip(back, js["fs"])):
+            b = frame_form.scores(x["race"], x["runs"], x["jockeys"], FORM); self.assertEqual({int(k) for k in a}, set(b), i)
+            for k, v in a.items(): self.assertAlmostEqual(v, b[int(k)], 3, (i, k))
+        self.assertGreater(len({v for a in js["fs"] for v in a.values()}), 300); moved = 0
+        for i, (x, a) in enumerate(zip([x for x in cases if x.get("axis")], js["picks"])):      # 重みが新しい形のとき：見込み、軸馬、優勢の馬
+            m = {**x["model"], "axis": NEW}; q = C.chances(x["race"], x["odds"], m); self.assertEqual(a is None, q is None, i)
+            if not a: continue
+            self.assertEqual([n for n, _ in a["ps"]], [y["no"] for y in q], i)
+            for (_, p), y in zip(a["ps"], q): self.assertAlmostEqual(p, y["p"], 6, i)
+            j, o = C.judge(x["race"], x["odds"], x["base"], m, {y["no"]: y["p"] for y in q}), C.judge(x["race"], x["odds"], x["base"], m); self.assertEqual((a["pick"], a["ax"]), (j and j["pick"], C.axis(x["race"], x["odds"], m)["no"]), i); moved += bool(j and j["pick"] != o["pick"])
+        self.assertGreater(moved, 5); got = 0
         for i, (x, a) in enumerate(zip(cases, js["out"])):
             b = C.judge(x["race"], x["odds"], x["base"], x["model"])
             if a is None: self.assertIsNone(b, i); continue
@@ -71,6 +100,13 @@ class FixAndScore(T.Store):
         self.assertEqual(self.f.score(), {"ok": True, "rows": [], "axes": [], "wait": 1})
         self.files["odds"] = T.odds_zip(scale=.3); self.files["race"] = T.race_zip(done=True); self.run_until(T.T(21, 0)); self.assertEqual(self.f.day()["races"]["20261221-大井-11"]["call"], a)      # 発走後の動きでは変わらない
         s = self.f.score(); self.assertEqual((len(s["rows"]), s["wait"]), (1, 0)); x = s["rows"][0]; pay = {2: 140, 1: 110, 9: 210}; self.assertEqual((x["pick"], x["yen"], x["hit"]), (a["pick"], pay.get(a["pick"], 0), int(a["pick"] in pay))); self.assertEqual([r["hit"] for r in x["risk"]], [int(n in pay) for n in a["risk"]]); self.assertEqual(x["frame"], int(a["waku"] in (1, 2)))
+
+    def test_recent_runs_reach_both_the_screen_and_the_fixed_call(self):
+        self.files = {"race": T.race_zip(), "odds": T.odds_zip(), **{f"month:2026-{m:02d}": T.race_zip("20261118", done=True) for m in range(1, 13)}, "month:2025-12": T.race_zip("20251218", done=True)}
+        self.f.model = lambda: {"axis": NEW, "jockeys": {}}; self.run_until(T.T(20, 8)); r = self.f.day()["races"]["20261221-大井-11"]; fs = {k: e.get("fs") for k, e in r["entries"].items()}
+        self.assertTrue(all(isinstance(v, float) for v in fs.values()), fs); self.assertGreater(len(set(fs.values())), 3); a = r["call"]; self.assertEqual(a["rule"], 4)
+        snap = next(s for s in r["snaps"] if s["at"] == a["at"]); q = C.chances(r, snap["odds"], self.f.model()); self.assertEqual((a["axis"]["no"], a["axis"]["p"]), (q[0]["no"], round(q[0]["p"], 4)))
+        self.f.forms = lambda date: 1 / 0; self.f.cache = F.Cache(); self.assertNotIn("fs", self.f.day()["races"]["20261221-大井-11"]["entries"]["1"])      # 近走が読めなくても画面は止まらない
 
     def test_only_fields_of_eleven_or_more(self):
         r = random.Random(5); n = 0
