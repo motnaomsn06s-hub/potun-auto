@@ -13,3 +13,5 @@ export const riskNote = (r, nos) => { const q = movers(r).filter(e => isFirst(e)
 // q は集計の中の、中央所属の馬が軸だったレース。見込みより来ていないときだけ知らせる
 export const axisNote = (e, q) => e?.mv?.w === '所属' && q?.n >= 20 && q.hit < q.say - 3 ? `中央所属の馬が軸のときは、過去${q.n}レースで3着内${Math.round(q.n * q.hit / 100)}回。見込みは${Math.round(q.n * q.say / 100)}回ほどでした` : '';
 export const TITLE = '転入馬と中央所属の馬';
+export const sheetNote = (e, ab) => !e?.mv ? '' : `${textOf(e)}。能力指数に入っているのは、南関での走りだけです。${ab && !ab.runs.length && !ab.from && !ab.away?.length && /中央|所属/.test(e.mv.w) ? '中央での最近の成績も手元にありません。' : ''}`;
+export const ABILITY = '南関の近走がない転入馬と中央所属の馬は、中央のダートでの近走から出して「中央」の印を付けます。';
