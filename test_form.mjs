@@ -39,3 +39,15 @@ const j = judge(hs, { waku: last.waku, um: last.um }); assert.ok(['see', 'normal
 // 検証：単勝に読み違いのある世界では指数が効き、関係のないものは「効いた」にならない
 const rep = evolveReport(R); assert.ok(NEW_TESTS.every(([k]) => rep.tests[k]?.verdict)); assert.equal(rep.tests.form.verdict, 'plus', JSON.stringify(rep.tests.form)); assert.notEqual(rep.tests.pull.verdict, 'plus'); assert.equal(rep.leak, false); assert.ok(rep.model.upset.every((x, i, a) => !i || x >= a[i - 1])); assert.ok(shape(hs, rep.model).stars >= 1);
 console.log('指数・展開・検証: すべて通過');
+
+// 馬の画面の7項目：速くて前の馬ほど点が高い。材料のない項目は null。能力指数の式には触らない
+{
+  const { abilities, ITEMS, speed, styleOf } = await import('./frame/ability.mjs'), { horseSheet } = await import('./frame/horse.mjs');
+  const es = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, { no: i + 1, waku: 1 + (i >> 1), name: '試' + i, jockey: 'j' + i, sex: '牡', age: 4, kg: '56', bw: 480 + i, bwd: '+4', rec: [[1, 2, 3, 4], [0, 1, 0, 2], i % 3 ? [1, 0, 0, 3] : null] }]));
+  const hist = Object.fromEntries(Object.values(es).slice(0, 11).map((e, i) => [e.name, [1, 2, 3].map(k => ({ d: `2026-1${k - 1}-05`, v: '大井', r: 5, m: 1200, g: '良', f: 12, p: i + 1, b: i * .3, s: i + 1, c: i + 1, l: i + 1, j: 'x', t: 74 + i * .3, h: 37.5 + i * .2, o: 3, n: 'C2' }))])), r = { date: '2026-12-28', dist: 1200, entries: es }, a = abilities(r, hist, { j0: .5, j1: .4, j2: .2, j3: .1 });
+  assert.equal(ITEMS.length, 7); for (const k of ['time', 'agari', 'prev', 'front', 'jockey']) assert.ok(a[1].items[k] > 55, k); assert.ok(a[11].items.time < 45 && a[11].items.prev < 45); assert.equal(a[12].items.time, null); assert.equal(a[12].runs.length, 0); assert.equal(a[9].items.jockey, null); assert.equal(a[1].style, '逃げ'); assert.equal(a[11].style, '追込');
+  assert.ok(Math.abs(speed({ v: '大井', m: 1200, g: '良', t: 74.4, h: 38 }).sp - 1.333) < .01); assert.equal(speed({ v: '大井', m: 1201, t: 74 }).sp, null); assert.notEqual(speed({ v: '船橋', m: 1200, g: '重', t: 76 }).sp, speed({ v: '船橋', m: 1200, g: '稍重', t: 76 }).sp);
+  const old = abilities(r, Object.fromEntries(Object.entries(hist).map(([n, v]) => [n, v.map(({ t, h, o, n: _, ...x }) => x)])), {}); assert.equal(old[1].items.time, null); assert.ok(old[1].items.prev > 55);      // タイムを取り込む前の記録でも動く
+  for (const [ab, no] of [[a, 1], [a, 12], [old, 3], [{}, 5]]) { const t = horseSheet({ e: es[no], n: 12, cloth: '', ix: null, ab: ab[no] || null }); assert.ok(t.includes(es[no].name) && !/undefined|NaN|null/.test(t)); }
+  assert.ok(horseSheet({ e: { ...es[1], name: '<b>' }, n: 12, cloth: '', ab: a[1] }).includes('&lt;b&gt;')); console.log('馬の画面: 通過');
+}

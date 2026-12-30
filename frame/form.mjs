@@ -15,7 +15,7 @@ export function corner(text) {
 export function runsOf(r) {
   const es = Object.values(r.entries || {}).filter(e => e.place >= 1 && e.name); if (es.length < 5) return [];
   const win = Math.min(...es.map(e => sec(e.time)).filter(Boolean)), cs = r.corners?.length ? r.corners : r.corner ? [r.corner] : [], a = corner(cs[0]), z = corner(cs.at(-1)), l = es.map(e => e.last3f).filter(Boolean).sort((x, y) => x - y), n = es.length;
-  return es.map(e => [e.name, { d: r.date, v: r.venue, r: r.no, m: r.dist, g: r.going || '', f: n, p: e.place, b: sec(e.time) && Number.isFinite(win) ? r2(sec(e.time) - win) : null, s: cs.length > 1 && a[e.no] ? r2(a[e.no]) : null, c: z[e.no] ? r2(z[e.no]) : null, l: e.last3f ? l.indexOf(e.last3f) + 1 : null, j: e.jockey || '' }]);
+  return es.map(e => [e.name, { d: r.date, v: r.venue, r: r.no, m: r.dist, g: r.going || '', f: n, p: e.place, b: sec(e.time) && Number.isFinite(win) ? r2(sec(e.time) - win) : null, s: cs.length > 1 && a[e.no] ? r2(a[e.no]) : null, c: z[e.no] ? r2(z[e.no]) : null, l: e.last3f ? l.indexOf(e.last3f) + 1 : null, j: e.jockey || '', t: sec(e.time), h: e.last3f || null, o: e.pop || null, n: r.name || '' }]);
 }
 const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
 const past = (runs, date) => (runs || []).filter(x => x.d < date && days(x.d, date) <= OLD).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, RUNS);

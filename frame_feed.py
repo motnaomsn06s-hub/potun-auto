@@ -218,7 +218,7 @@ def runs_of(r):
     cs = r.get("corners") or ([r["corner"]] if r.get("corner") else []); a, z = corner(cs[0]) if cs else {}, corner(cs[-1]) if cs else {}; l3 = sorted(e["last3f"] for e in es if e.get("last3f"))
     r2 = lambda v: None if v is None else round(v + 1e-9, 2)
     return [(e["name"], {"d": r["date"], "v": r["venue"], "r": r["no"], "m": r.get("dist"), "g": r.get("going") or "", "f": len(es), "p": e["place"], "b": r2(_sec(e.get("time")) - win) if _sec(e.get("time")) and win else None,
-                         "s": r2(a[e["no"]]) if len(cs) > 1 and e["no"] in a else None, "c": r2(z.get(e["no"])), "l": l3.index(e["last3f"]) + 1 if e.get("last3f") else None, "j": e.get("jockey") or ""}) for e in es]
+                         "s": r2(a[e["no"]]) if len(cs) > 1 and e["no"] in a else None, "c": r2(z.get(e["no"])), "l": l3.index(e["last3f"]) + 1 if e.get("last3f") else None, "j": e.get("jockey") or "", "t": _sec(e.get("time")), "h": e.get("last3f") or None, "o": e.get("pop") or None, "n": r.get("name") or ""}) for e in es]
 
 
 # ---------------------------------------------------------------- 転入馬と中央所属の馬を見分ける
@@ -242,11 +242,12 @@ def moved(e, venue, seen, away):
 
 
 def month_due(now, posts, state):
-    """近走用の月次ファイルを取るか。レースの前後は触らず、1つの月は1日1回まで、取れた月は二度と取らない。"""
+    """近走用の月次ファイルを取るか。レースの前後は触らず、1つの月は1日1回まで。タイムまで残した月（month_t_）は二度と取らない。"""
     if any(-5 <= (t - now).total_seconds() / 60 <= 25 for t in posts): return None
-    for i in range(MONTHS_BACK + 1):
-        y, m = divmod(now.year * 12 + now.month - 1 - i, 12); k = f"{y}-{m + 1:02d}"
-        if not state.get("month_ok_" + k) and state.get("month_try_" + k) != now.date().isoformat(): return k
+    for done in ("month_ok_", "month_t_"):                       # まだの月が先。そのあと、タイムを残していなかった月を1回だけ取り直す
+        for i in range(MONTHS_BACK + 1):
+            y, m = divmod(now.year * 12 + now.month - 1 - i, 12); k = f"{y}-{m + 1:02d}"
+            if not state.get(done + k) and state.get("month_try_" + k) != now.date().isoformat(): return k
     return None
 
 
@@ -419,7 +420,7 @@ class Frame:
         try:
             z = read_zip(*self.fetch("month:" + k)); c = self.con()
             try:
-                n = self._runs(c, *z["races"].values()); self._gone(c, z["away"]); self._set(c, "month_ok_" + k, now.isoformat()); c.commit()
+                n = self._runs(c, *z["races"].values()); self._gone(c, z["away"]); self._set(c, "month_ok_" + k, now.isoformat()); self._set(c, "month_t_" + k, now.isoformat()); c.commit()
             finally:
                 c.close()
             return f"month:{k}:OK {n}"
@@ -432,7 +433,7 @@ class Frame:
         rows = [(name, r["id"], r["date"], json.dumps(x, ensure_ascii=False)) for r in races for name, x in runs_of(r)]
         for i in range(0, len(rows), 200):
             q = rows[i:i + 200]
-            c.execute("INSERT INTO frame_runs(horse,race_id,date,payload) VALUES " + ",".join(["(%s,%s,%s,%s)"] * len(q)) + " ON CONFLICT(horse,race_id) DO NOTHING", [v for x in q for v in x])
+            c.execute("INSERT INTO frame_runs(horse,race_id,date,payload) VALUES " + ",".join(["(%s,%s,%s,%s)"] * len(q)) + " ON CONFLICT(horse,race_id) DO UPDATE SET payload=EXCLUDED.payload WHERE frame_runs.payload NOT LIKE %s", [v for x in q for v in x] + ['%"t": %'])      # 前からある行には、足りなかったタイムなどを足すだけ
         return len(rows)
 
     @staticmethod
@@ -510,7 +511,8 @@ class Frame:
                 for y in c.execute(f"SELECT horse,payload FROM frame_runs WHERE horse IN ({','.join(['%s'] * len(names))}) AND date<%s ORDER BY date DESC", (*names, r["date"])).fetchall():
                     v = out.setdefault(y["horse"], [])
                     if len(v) < 8: v.append(json.loads(y["payload"]))
-            return {"ok": True, "runs": out, "months": sum(k.startswith("month_ok_") for k in self._state(c))}
+            st = self._state(c)
+            return {"ok": True, "runs": out, "months": sum(k.startswith("month_ok_") for k in st), "timed": sum(k.startswith("month_t_") for k in st)}
         finally:
             c.close()
 

@@ -175,6 +175,18 @@ class Store(unittest.TestCase):
         while self.now < end: self.f._save_seen(self.now); self.f.step(); self.now += timedelta(seconds=15)
         self.assertLessEqual(len([1 for k, t in self.calls if k.startswith("month:")]), 3)
 
+    def test_old_months_are_read_once_more_to_add_the_times(self):
+        self.files = {"race": race_zip(), "odds": odds_zip()} | {f"month:{y}-{m:02d}": race_zip(day=f"{y}{m:02d}05", done=True) for y in (2025, 2026) for m in range(1, 13)}
+        months = lambda: [k for k, _ in self.calls if k.startswith("month:")]
+        self.now = T(22, 0); self.run_until(T(22, 59)); c = self.keep; self.assertEqual(len(months()), 13); self.assertEqual(len(set(months())), 13)
+        rows = c.execute("SELECT horse,race_id,payload FROM frame_runs").fetchall(); self.assertTrue(all("t" in json.loads(x["payload"]) for x in rows))
+        for x in rows:                                             # タイムを残していなかったころの記録に戻す
+            y = {k: v for k, v in json.loads(x["payload"]).items() if k not in "thon"}; c.execute("UPDATE frame_runs SET payload=? WHERE horse=? AND race_id=?", (json.dumps(y), x["horse"], x["race_id"]))
+        c.execute("DELETE FROM frame_state WHERE substr(k,1,8)='month_t_'"); c.commit(); self.f.cache.v.clear(); self.calls.clear(); self.run_until(T(23, 59)); self.assertEqual(months(), [])       # 同じ日には、同じ月を2度取らない
+        self.now = T(22, 0) + timedelta(days=1); self.run_until(T(23, 30) + timedelta(days=1)); self.assertEqual((len(months()), len(set(months()))), (13, 13))
+        now = c.execute("SELECT horse,race_id,payload FROM frame_runs").fetchall(); self.assertEqual(sorted(map(tuple, now)), sorted(map(tuple, rows))); self.assertEqual(self.f.form("20261221-大井-11")["timed"], 13)
+        self.calls.clear(); self.run_until(T(23, 50) + timedelta(days=1)); self.assertEqual(months(), [])
+
     def test_a_press_right_after_new_odds_gets_the_new_odds(self):
         self.files = {"race": race_zip(), "odds": odds_zip()}; last = lambda: self.f.view_day()["odds_ok"]
         tick = [0.0]; self.f.cache.clock = lambda: tick[0]; seen = []

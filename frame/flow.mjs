@@ -42,17 +42,20 @@ export function flow(horses, entry, rows, { axis = null, pick = null, left = tru
   for (const h of known) {
     const e = entry(h.no), k = h.rank != null && h.rank <= 3, y = h.y + TOP, hx = M(h.x), o = k || h.rank == null ? 1 : Math.max(.74, 1 - .024 * (known.indexOf(h) - 3)), z = k ? 14.5 : 12.5, name = [...e.name].slice(0, 9).join(''), tags = [...(h.no === axis ? ['軸'] : []), ...(h.no === pick ? ['優勢'] : [])], pw = h.point == null ? 0 : k ? 20 : 15, pad = k ? 9 : 0, body = wide(name) * z + 4 + pw + pad * 2, len = body + tags.reduce((a, t) => a + wide(t) * 11 + 12, 0), gap = h.r + (k ? 6 : 5), back = left ? hx - gap - len : hx + gap, fits = back >= 3 && back + len <= W - 3;
     let x = fits ? back : left ? hx + gap : hx - gap - len; x = Math.max(3, Math.min(W - 3 - len, x));
+    out.push(`<g data-h="${h.no}" role="button" tabindex="0"><rect x="${Math.min(x, hx - h.r).toFixed(1)}" y="${(y - (k ? 20 : 13)).toFixed(1)}" width="${(Math.max(x + len, hx + h.r) - Math.min(x, hx - h.r)).toFixed(1)}" height="${k ? 40 : 26}" fill="#0000"/>`);
     if (k) out.push(`<rect x="${x.toFixed(1)}" y="${y - 12.5}" width="${body.toFixed(1)}" height="25" rx="6" fill="${INKD}"/>`);
     out.push(T(x + pad, y + z * .36, esc(name), z, 900, k ? WHITE : Q.text, 'start', JP, k ? '' : `fill-opacity="${o.toFixed(2)}"`)); if (h.point != null) out.push(T(x + pad + wide(name) * z + 4, y + (k ? 6.6 : 5.4), h.point, k ? 19 : 15, 800, k ? GOLD : Q.text, 'start', EN, k ? '' : `fill-opacity="${(o * .85).toFixed(2)}"`)); x += body + 4;
     for (const t of tags) { const w = wide(t) * 11 + 8; out.push(`<rect x="${x.toFixed(1)}" y="${y - 9}" width="${w}" height="18" rx="4" fill="${t === '軸' ? GOLD : INKD}" stroke="${INKD}" stroke-width="1.4"/>`, T(x + w / 2, y + 4, t, 11, 900, t === '軸' ? INKD : GOLD)); x += w + 4; }
     out.push(`<circle cx="${hx.toFixed(1)}" cy="${y}" r="${h.r}" fill="${COLOR[e.waku]}" stroke="${night && e.waku === 2 ? '#C9BFA6' : INKD}" stroke-width="${k ? 2.4 : 1.4}"/>`, T(hx, y + h.r * .4, h.no, h.r * 1.24, 800, INK[e.waku], 'middle', EN));
     if (k) { const bx = hx + ar * h.r * .92, by = y - h.r * .98; out.push(`<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="8" fill="${GOLD}" stroke="${INKD}" stroke-width="1.4"/>`, T(bx, by + 4.4, h.rank, 13, 800, INKD, 'middle', EN)); }
+    out.push('</g>');
   }
   if (rest.length) { out.push(`<rect y="${end + 4}" width="${W}" height="${H - end}" fill="${INKD}"/>`, T(10, end + 23, '南関の', 11, 700, '#C9BFA6', 'start'), T(10, end + 37, '近走なし', 11, 700, '#C9BFA6', 'start')); rest.forEach((h, i) => {
     const e = entry(h.no), k = h.rank != null && h.rank <= 3, x = 77 + i % 2 * 141, y = end + 25 + Math.floor(i / 2) * 30, name = [...e.name].slice(0, 9).join(''), c = k ? WHITE : '#C9BFA6';
-    out.push(`<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${EDGE[e.waku]}" stroke-width="1.6" stroke-dasharray="3 2.5"/>`, T(x, y + 5, h.no, 14, 800, WHITE, 'middle', EN), T(x + 15, y + 4, esc(name), 10.5, k ? 900 : 700, c, 'start'));
+    out.push(`<g data-h="${h.no}" role="button" tabindex="0"><rect x="${x - 14}" y="${y - 15}" width="136" height="30" fill="#0000"/>`, `<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="${EDGE[e.waku]}" stroke-width="1.6" stroke-dasharray="3 2.5"/>`, T(x, y + 5, h.no, 14, 800, WHITE, 'middle', EN), T(x + 15, y + 4, esc(name), 10.5, k ? 900 : 700, c, 'start'));
     if (h.point != null) out.push(T(x + 17.5 + wide(name) * 10.5, y + 5, h.point, 14.5, 800, k ? GOLD : c, 'start', EN));
     if (k) out.push(`<circle cx="${x - 12}" cy="${y - 10.5}" r="7" fill="${GOLD}" stroke="${INKD}" stroke-width="1.4"/>`, T(x - 12, y - 6.5, h.rank, 11.5, 800, INKD, 'middle', EN));
+    out.push('</g>');
   }); }
-  return `<svg class="tk" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="${left ? '左回り' : '右回り'}・${night ? '夜' : '昼'}。前から予測した並び：${[...known].sort((a, b) => a.t - b.t).map(h => h.no).join('、')}">${out.join('')}</svg>`;
+  return `<svg class="tk" viewBox="0 0 ${W} ${H.toFixed(0)}" role="group" aria-label="${left ? '左回り' : '右回り'}・${night ? '夜' : '昼'}。前から予測した並び：${[...known].sort((a, b) => a.t - b.t).map(h => h.no).join('、')}">${out.join('')}</svg>`;
 }
