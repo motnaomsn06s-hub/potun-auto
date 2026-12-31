@@ -122,7 +122,7 @@ function shapeCard(v) {
 const TAP = '<p class="tapn">馬名をタップすると、能力値と近走が出ます</p>';
 const waitLine = v => { const t = waitNote(db[v.id], ended(v)); return t ? `<p class="note wn">${t}</p>` : ''; };
 function oddsCard(v) {
-  return `<section class="s1">${h2('オッズと断層', `${v.final ? '確定オッズ' : v.lastAt ? `<b class="n">${clock(v.lastAt)}</b> のオッズ` : ''}`)}${v.added ? `<p class="note wn">発走前のオッズは記録できませんでした。結果と確定オッズを、あとから公式のファイルで入れています。軸馬と優勢の馬は確定オッズから計算した参考で、成績には数えていません。</p>` : ''}${TAP}${waitLine(v)}${board(v)}<p class="kk"><span><i class="red"></i>2倍以上の断層</span><span><i class="blue"></i>1.5倍以上</span>${v.judge ? '<span><i class="cd"></i>候補枠の馬</span>' : ''}</p></section>`;
+  return `<section class="s1">${h2('オッズと断層', `${v.final ? '確定オッズ' : v.lastAt ? `<b class="n">${clock(v.lastAt)}</b> のオッズ` : ''}`)}${v.added ? `<p class="note wn">このアプリでは、発走前のオッズを記録できませんでした。結果と確定オッズを、あとから公式のファイルで入れています。軸馬と優勢の馬は確定オッズから計算した参考で、成績には数えていません。</p>` : ''}${TAP}${waitLine(v)}${board(v)}<p class="kk"><span><i class="red"></i>2倍以上の断層</span><span><i class="blue"></i>1.5倍以上</span>${v.judge ? '<span><i class="cd"></i>候補枠の馬</span>' : ''}</p></section>`;
 }
 // 枠の提示：計器、候補枠、乖離、型。下の表は枠連の人気順に8枠を並べたもの
 function frameCard(v) {
@@ -179,9 +179,18 @@ function flowCard(v, r, brief) {
 }
 function chart(series, t, fmt) {
   const pts = series.flatMap(s => s.p), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), X = x => 6 + 280 * (x - x0) / (x1 - x0 || 1), Y = y => 16 + 92 * (1 - (y - y0) / (y1 - y0 || 1)), tx = (x, y, a, c, s, w = 500, f = 'Barlow Condensed', z = 17) => `<text x="${x}" y="${y}" text-anchor="${a}" font-family="${f}" font-size="${z}" font-weight="${w}" fill="${c}">${s}</text>`;
-  return `<svg class="gr" viewBox="0 0 360 134" role="img" aria-label="推移">${series.map(s => { const e = s.p.at(-1); return `<path d="M${s.p.map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="${s.c}" stroke-width="3" stroke-linejoin="round" ${s.d ? 'stroke-dasharray="2 5" stroke-linecap="round"' : ''}/><circle cx="${X(e[0]).toFixed(1)}" cy="${Y(e[1]).toFixed(1)}" r="4.5" fill="${s.c}"/>${tx(296, Y(e[1]) + 6, 'start', s.c, `${s.l} ${fmt(e[1])}`, 700)}`; }).join('')}${[x0, x1].map((x, i) => tx(X(x), 130, i ? 'end' : 'start', DIM, x >= t ? '締切後' : `${Math.round((t - x) / 6e4)}分前`, 500, 'Zen Kaku Gothic New', 12)).join('')}</svg>`;
+  return `<svg class="gr" viewBox="0 0 360 134" role="img" aria-label="推移">${series.map(s => { const e = s.p.at(-1); return `<path d="M${s.p.map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="${s.c}" stroke-width="3" stroke-linejoin="round" ${s.d ? 'stroke-dasharray="2 5" stroke-linecap="round"' : ''}/><circle cx="${X(e[0]).toFixed(1)}" cy="${Y(e[1]).toFixed(1)}" r="4.5" fill="${s.c}"/>${s.m ? s.p.slice(0, -1).map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.6" fill="${s.c}"/>`).join('') : ''}${tx(296, Y(e[1]) + 6, 'start', s.c, `${s.l} ${fmt(e[1])}`, 700)}`; }).join('')}${[x0, x1].map((x, i) => tx(X(x), 130, i ? 'end' : 'start', DIM, x >= t ? '締切後' : `${Math.round((t - x) / 6e4)}分前`, 500, 'Zen Kaku Gothic New', 12)).join('')}</svg>`;
+}
+// あとから入れたレースの動き。自分で取った記録とは分け、出どころを書いて出す。残っていない時刻は空けたままにする
+function trackCard(v, r) {
+  const k = r.added.track, j = v.judge, t = postMs(r), end = r.snaps.at(-1).odds, ms = x => Date.parse(`${r.date}T${x}:00+09:00`), near = p => p[0] >= t - 6e4 * 60 && p[1] != null && Number.isFinite(p[1]);
+  const win = no => [...k.win.t.map((x, i) => [ms(x), k.win.o[no]?.[i]]), [t, end.win[no]]].filter(near), sup = w => [...k.waku.t.map((x, i) => [ms(x), marketFrames(Object.fromEntries(Object.entries(k.waku.o).map(([q, o]) => [q, o[i]]).filter(q => q[1] != null)))?.frames[w]]), [t, marketFrames(end.waku)?.frames[w]]].filter(near);
+  const grid = (q, z, name) => `<div class="tg"><table><thead><tr><th>時刻</th>${Object.keys(q.o).map(x => `<th>${name(x)}</th>`).join('')}</tr></thead><tbody>${[...q.t.map((x, i) => [x, y => q.o[y][i]]), ['確定', y => z[y]]].reverse().map(([x, f]) => `<tr><th>${x}</th>${Object.keys(q.o).map(y => `<td>${od(f(y))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return sec('推移グラフ', '', `<p class="note wn">発走前の動きは、ほかのサイト（${esc(k.src)}）に残っていた記録です。このアプリが発走前に取ったものではありません。右端は公式の確定オッズです。</p>${j ? `<h3>枠連の支持</h3>${chart([{ l: j.main.waku + '枠', c: GOLD, m: 1, p: sup(j.main.waku) }], t, y => pct(y))}<h3>単勝オッズ</h3>${chart(j.main.two.map((h, i) => ({ l: h.no + '番', c: i ? DIM : GOLD, d: i, m: 1, p: win(h.no) })), t, y => y.toFixed(1))}` : ''}<p class="note">点のある所が、記録の残っていた時刻です。グラフは発走60分前から出しています。</p>
+  <details class="fd"><summary>単勝の動き（全頭・${k.win.t[0]}から）</summary>${grid(k.win, end.win, x => x + '番')}</details><details class="fd"><summary>枠連の動き（全部の組・${k.waku.t[0]}から）</summary>${grid(k.waku, end.waku, x => x)}</details>`);
 }
 function charts(v, r) {
+  if (v.added && r.added.track && v.final) return trackCard(v, r);
   const j = v.judge, t = postMs(r), s = v.snaps?.filter(x => x.at) || []; if (!j || !t || s.length < 2) return wait('推移グラフ', v.final && !s.length ? 'このレースは時刻ごとの記録がありません' : '記録が2回たまると出ます');
   const line = (get, l, c, d) => ({ l, c, d, p: s.map(x => [x.at, get(x)]).filter(p => p[1] != null && Number.isFinite(p[1])) }), a = j.main.two.map((h, i) => line(x => x.odds.win[h.no], h.no + '番', i ? DIM : GOLD)).filter(x => x.p.length > 1), b = [line(x => marketFrames(x.odds.waku)?.frames[j.main.waku], j.main.waku + '枠', GOLD)].filter(x => x.p.length > 1);
   return sec('推移グラフ', '', `${b.length ? `<h3>枠連の支持</h3>${chart(b, t, y => pct(y))}` : ''}${a.length ? `<h3>単勝オッズ</h3>${chart(a, t, y => y.toFixed(1))}` : ''}`);

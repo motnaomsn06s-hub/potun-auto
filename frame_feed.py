@@ -566,18 +566,19 @@ class Frame:
 
     def fill(self, st, now):
         """止まっていた間の結果と確定オッズを、公式ファイルから取っておいた控え（frame_fill/）で1回だけ埋める。
-        発走前に取った記録・固定した結論・入っている結果には触らない。確定オッズを入れたレースには added の印を付け、結論は作らないので、成績には数えられない。"""
+        発走前に取った記録・固定した結論・入っている結果には触らない。確定オッズを入れたレースには added の印を付け、結論は作らないので、成績には数えられない。
+        track は、ほかのサイトに残っていた発走前のオッズの動き。自分で取った記録（frame_odds）とは混ぜず、推移の表示だけに使う。"""
         todo = [n for n in sorted(os.listdir(FILL_DIR)) if n.endswith(".json.gz") and not st.get("fill_" + n)] if os.path.isdir(FILL_DIR) else []
         for name in todo:
             with gzip.open(os.path.join(FILL_DIR, name), "rt", encoding="utf-8") as f: z = json.load(f)
             c, done = self.con(), []
             try:
                 for rid, x in z["races"].items():
-                    old = c.execute("SELECT payload,latest FROM frame_races WHERE race_id=%s FOR UPDATE", (rid,)).fetchone(); p, odds, latest = json.loads(old["payload"]) if old else {}, x.pop("odds", None), old["latest"] if old else None
+                    old = c.execute("SELECT payload,latest FROM frame_races WHERE race_id=%s FOR UPDATE", (rid,)).fetchone(); p, odds, track, latest = json.loads(old["payload"]) if old else {}, x.pop("odds", None), x.pop("track", None), old["latest"] if old else None
                     if "pay" not in p and x.get("pay"):
                         p.update({k: v for k, v in x.items() if v not in (None, "", {}, [])}); self._runs(c, p); done.append(rid)
                     if odds and not c.execute("SELECT 1 AS n FROM frame_odds WHERE race_id=%s", (rid,)).fetchone() and not c.execute("SELECT 1 AS n FROM frame_calls WHERE race_id=%s", (rid,)).fetchone():
-                        p["added"] = {"at": z["stamp"]}; latest = json.dumps({"at": z["stamp"], "odds": odds}, ensure_ascii=False); done.append(rid)
+                        p["added"] = {"at": z["stamp"], **({"track": track} if track else {})}; latest = json.dumps({"at": z["stamp"], "odds": odds}, ensure_ascii=False); done.append(rid)
                     if rid in done:
                         c.execute("INSERT INTO frame_races(race_id,date,payload,latest,updated_at) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(race_id) DO UPDATE SET payload=EXCLUDED.payload,latest=EXCLUDED.latest,updated_at=EXCLUDED.updated_at", (rid, x["date"], json.dumps(p, ensure_ascii=False), latest, now.isoformat()))
                 self._set(c, "fill_" + name, f"{now.isoformat()} {len(set(done))}"); c.commit()
