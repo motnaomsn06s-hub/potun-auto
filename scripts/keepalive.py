@@ -151,8 +151,12 @@ class Memo:
             raise
 
     def save(self, title, **new):
-        old, sha = self.load(); body = base64.b64encode(json.dumps({**old, **new}, ensure_ascii=False, indent=1).encode()).decode()
-        self.api("PUT", "/contents/usage.json", {"message": title, "branch": "usage", "content": body, **({"sha": sha} if sha else {})})
+        for last in (False, True):                     # 続けて書くと、前の書きこみとぶつかることがある。読み直してもう1回だけ
+            old, sha = self.load(); body = base64.b64encode(json.dumps({**old, **new}, ensure_ascii=False, indent=1).encode()).decode()
+            try: self.api("PUT", "/contents/usage.json", {"message": title, "branch": "usage", "content": body, **({"sha": sha} if sha else {})}); return
+            except urllib.error.HTTPError as e:
+                if last or e.code not in (409, 422): raise
+                time.sleep(3)
 
     def rest_until(self): v = self.load()[0].get("rest_until"); return datetime.fromisoformat(v) if v else None
     def rest(self, t): self.save(f"次に起こすのは {t:%m/%d %H:%M}", rest_until=t.isoformat())
