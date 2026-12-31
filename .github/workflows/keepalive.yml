@@ -1,6 +1,5 @@
-# Render Free stops the web service after 15 minutes without inbound HTTP, which stops the
-# in-process 15-second capture scheduler. This job keeps it awake during NAR race hours
-# (08:00-22:00 JST) and fails (=> GitHub e-mail) when captures are missed for scheduler reasons.
+# Render の無料枠は、15分アクセスがないと眠り、2つのアプリを合わせて月750時間まで。南関のレースがある時間帯だけ起こしておき、
+# 使った時間を1日1回数えて usage ブランチに残す。つながらないとき、記録が抜けたとき、時間が足りなくなりそうなときは失敗にして知らせる。
 name: keepalive
 on:
   schedule:
@@ -12,7 +11,7 @@ concurrency:
   group: render-keepalive
   cancel-in-progress: false
 permissions:
-  contents: read
+  contents: write     # usage ブランチに、使った時間を残すためだけに使う
   actions: write      # 次の当番を自分で起動するためだけに使う
 jobs:
   keepalive:
@@ -22,7 +21,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
-      - name: Keep service awake and audit captures
+      - name: Keep service awake during 南関 racing and count the hours
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 -u scripts/keepalive.py
       # GitHub の定時起動は数時間遅れたり抜けたりする（12/24 は 17:44〜18:56 が空いた）。
       # 1回の上限（約5時間45分）で終わる前に次の当番を自分で起動する。
