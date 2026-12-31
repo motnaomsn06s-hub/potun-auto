@@ -1,5 +1,7 @@
 """起こしておく時間帯と、使った時間の数え方の試験。時計とサーバーは作り物で、1日を通して動かす"""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import unittest
@@ -48,6 +50,10 @@ class World:
 
 def run(w, until):
     memo, codes = Memo(), []
+    with contextlib.redirect_stdout(io.StringIO()): return _run(w, until, memo, codes)
+
+
+def _run(w, until, memo, codes):
     while w.now < T(until): codes.append(K.main(lambda: w.now, w.tick, w.fetch, memo)); w.tick(60 if not codes[-1] else 330)      # 当番の交代
     return codes, memo
 
@@ -82,6 +88,10 @@ class Hours(unittest.TestCase):
     def test_late_start_and_handover_in_the_middle(self):
         for at in ("10:20", "10:44", "12:00", "17:49"):      # 定時起動が抜けて、途中からになった日
             w = World("2027-01-20T" + at, {"2027-01-20": DAY12}); codes, _ = run(w, "2027-01-21T08:00"); left = sum(p > (T("2027-01-20T" + at) + timedelta(minutes=5)).strftime("%H:%M") for p, _ in DAY12); self.assertGreaterEqual(len(w.calls), left)
+
+    def test_night_is_left_alone_and_the_morning_is_never_missed(self):      # 夜のどこで当番が始まっても、サーバーに触るのは朝9時から。交代をはさんでも遅れない
+        for m in range(0, 540, 37):
+            w = World(f"2027-01-20T{m // 60:02d}:{m % 60:02d}", {"2027-01-20": DAY12}); first = []; real = w.fetch; w.fetch = lambda p, w=w, real=real, first=first: (first.append(w.now), real(p))[1]; run(w, "2027-01-20T09:30"); self.assertTrue(T("2027-01-20T09:00") <= first[0] <= T("2027-01-20T09:02"), first[0])
 
     def test_small_fields_only(self):
         w = World("2027-01-20T08:50", {"2027-01-20": [("11:00", 8), ("12:00", 10)]}); run(w, "2027-01-20T23:00"); self.assertLess(w.hours["2027-01-20"], .4)
