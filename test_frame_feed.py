@@ -1,6 +1,8 @@
 """FRAME SCOPE のデータ係の試験。通信もPostgreSQLも使わない（SQLiteで代用）。"""
+import gzip
 import io
 import json
+import os
 import re
 import threading
 import time
@@ -126,6 +128,10 @@ class Schedule(unittest.TestCase):
         self.assertTrue(F.races_due(T(11, 0), None, T(10, 50), True, False, True)); self.assertFalse(F.races_due(T(11, 0), None, T(10, 51), True, False, True)); self.assertFalse(F.races_due(T(11, 0), None, T(10, 45), True))
 
 
+T0 = F.datetime(2027, 1, 1, 9, 30, tzinfo=F.JST)
+REAL_FILL, F.FILL_DIR = F.FILL_DIR, "なし"        # 止まっていた日の控えは、それ専用の試験だけで使う
+
+
 class Store(unittest.TestCase):
     def setUp(self):
         self.db = f"file:frame{id(self)}?mode=memory&cache=shared"; self.keep = Lite(self.db); self.now = T(19, 0); self.calls = []; self.files = {}
@@ -243,6 +249,33 @@ class Store(unittest.TestCase):
         names = re.findall(r"(?:TABLE IF NOT EXISTS|INTO|FROM|UPDATE|JOIN) (\w+)", Path(F.__file__).read_text(encoding="utf-8"))
         self.assertTrue(all(n.startswith("frame_") for n in names if n not in ("SET",)), set(names))
         self.assertNotRegex(Path(F.__file__).read_text(encoding="utf-8"), r"\b(DROP|DELETE|TRUNCATE)\b")
+
+
+class Fill(unittest.TestCase):
+    """2026-12-31 15:55 にサーバーが止まり、抜けた大井の3レースを、あとから埋める"""
+    def setUp(self): self.db = f"file:fill{id(self)}?mode=memory&cache=shared"; self.keep = Lite(self.db); self.f = F.Frame(lambda: Lite(self.db), None, lambda: T0); self.f.init()
+    def tearDown(self): self.keep.close()
+
+    def test_the_three_races_are_filled_once_and_never_scored(self):
+        with gzip.open(os.path.join(REAL_FILL, "20261231.json.gz"), "rt", encoding="utf-8") as f: z = json.load(f)
+        R = lambda n: f"20261231-大井-{n:02d}"; c = Lite(self.db); call = {"level": "see", "rule": 4, "pick": 1, "waku": 1, "type": "x", "axis": {"no": 1, "waku": 1, "rank": 1, "p": .7, "win": 2.0}}
+        for n in range(1, 13):      # 止まる前の状態：出馬表は全部、結果は1〜7R、オッズと結論は1〜8Rのうち11頭以上
+            x = {k: v for k, v in z["races"][R(n)].items() if k != "odds" and (n < 8 or k not in ("pay", "pays", "winPay", "wakuPay", "corner", "corners"))}; x["mark"] = 1
+            if n >= 8: x["entries"] = {k: {**e, "place": None, "time": ""} for k, e in x["entries"].items()}
+            c.execute("INSERT INTO frame_races VALUES(%s,%s,%s,%s,%s)", (R(n), "2026-12-31", json.dumps(x, ensure_ascii=False), '{"at": "2026-12-31T10:57:00+09:00", "odds": {"win": {"1": 2.0}}}' if n < 9 else None, ""))
+            if n in (1, 6, 7, 8): c.execute("INSERT INTO frame_odds VALUES(%s,%s,%s)", (R(n), "2026-12-31T10:57:00+09:00", '{"win": {"1": 2.0}}')); c.execute("INSERT INTO frame_calls VALUES(%s,%s,%s,%s,%s)", (R(n), "2026-12-31", "a", "b", json.dumps(call)))
+        c.commit(); before = {x["race_id"]: (x["payload"], x["latest"]) for x in c.execute("SELECT * FROM frame_races").fetchall()}; calls = [dict(x) for x in c.execute("SELECT * FROM frame_calls").fetchall()]
+        F.FILL_DIR = REAL_FILL
+        try:
+            self.assertEqual(self.f.fill({}, T0), ["20261231.json.gz"]); st = self.f._state(c); self.assertEqual(self.f.fill(st, T0), [])
+        finally: F.FILL_DIR = "なし"
+        d = self.f.day("2026-12-31")["races"]
+        for n in range(1, 13):
+            r, q = d[R(n)], z["races"][R(n)]; self.assertEqual(r["pays"], q["pays"]); self.assertEqual({k: e["place"] for k, e in r["entries"].items()}, {k: e["place"] for k, e in q["entries"].items()}); self.assertEqual("added" in r, n >= 10)
+            if n >= 10: self.assertEqual([s["odds"] for s in r["snaps"]], [q["odds"]]); self.assertIsNone(r["call"]); self.assertEqual(len(q["odds"]["win"]), len(q["entries"])); self.assertEqual(sorted(q["odds"]), ["place", "um", "waku", "wide", "win"])
+        after = {x["race_id"]: (x["payload"], x["latest"]) for x in c.execute("SELECT * FROM frame_races").fetchall()}; self.assertTrue(all(after[R(n)] == before[R(n)] for n in range(1, 8))); self.assertEqual(after[R(8)][1], before[R(8)][1])      # 記録のあるレースには触らない
+        self.assertEqual([dict(x) for x in c.execute("SELECT * FROM frame_calls").fetchall()], calls); s = self.f.score(); self.assertEqual({x["id"] for x in s["axes"]}, {R(n) for n in (1, 6, 7, 8)}); self.assertEqual(s["wait"], 0)
+        self.assertEqual(c.execute("SELECT COUNT(*) AS n FROM frame_odds").fetchone()["n"], 4); self.assertGreater(c.execute("SELECT COUNT(*) AS n FROM frame_runs WHERE date='2026-12-31'").fetchone()["n"], 60); c.close()
 
 
 if __name__ == "__main__":
