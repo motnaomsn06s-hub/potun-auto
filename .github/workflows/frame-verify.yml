@@ -17,6 +17,7 @@ concurrency:
   group: frame-verify${{ inputs.lab && format('-{0}', inputs.lab) || '' }}
 permissions:
   contents: write
+  actions: write
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -55,8 +56,10 @@ jobs:
         if: inputs.lab != ''
         env:
           LAB: ${{ inputs.lab }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           case "$LAB" in
+            frame/lab/cap*.py) pip install -q requests; python -u "$LAB" ;;
             frame/lab/*.py) pip install -q numpy scikit-learn lightgbm; python "$LAB" ;;
             frame/lab/*.mjs) node "$LAB" ;;
             *) exit 1 ;;
