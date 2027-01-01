@@ -28,5 +28,5 @@ for f in sorted(glob.glob(d + "/m-*.zip")):
 D = dict(RC=RC + ["コーナー"], HC=HC, race=R, hs=H); b = lzma.compress(json.dumps(D, ensure_ascii=False, separators=(",", ":")).encode(), preset=6); open("/tmp/kgall.xz", "wb").write(b)
 print("文字 レース", len(R), "行", len(seen), min(R), max(R), "大きさ", len(b), flush=True)
 js = """import{randomBytes,createCipheriv,publicEncrypt}from'node:crypto';import{readFileSync}from'node:fs';
-const k=randomBytes(32),iv=randomBytes(12),c=createCipheriv('aes-256-gcm',k,iv),d=Buffer.concat([c.update(readFileSync('/tmp/kgall.xz')),c.final(),c.getAuthTag()]);const b=Buffer.concat([publicEncrypt(readFileSync('frame/lab/kg.pem'),k),iv,d]).toString('base64');let o='';for(let i=0;i<b.length;i+=8000)o+='SEAL '+b.slice(i,i+8000)+'\\n';process.stdout.write(o);"""
+const k=randomBytes(32),iv=randomBytes(12),c=createCipheriv('aes-256-gcm',k,iv),d=Buffer.concat([c.update(readFileSync('/tmp/kgall.xz')),c.final(),c.getAuthTag()]);const b=Buffer.concat([publicEncrypt(readFileSync('frame/lab/kgall.pem'),k),iv,d]).toString('base64');let o='';for(let i=0;i<b.length;i+=8000)o+='SEAL '+b.slice(i,i+8000)+'\\n';process.stdout.write(o);"""
 r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True); print(r.stdout); print(r.stderr[-500:])
