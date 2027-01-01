@@ -277,6 +277,26 @@ class Fill(unittest.TestCase):
         self.assertEqual([dict(x) for x in c.execute("SELECT * FROM frame_calls").fetchall()], calls); s = self.f.score(); self.assertEqual({x["id"] for x in s["axes"]}, {R(n) for n in (1, 6, 7, 8)}); self.assertEqual(s["wait"], 0)
         self.assertEqual(c.execute("SELECT COUNT(*) AS n FROM frame_odds").fetchone()["n"], 4); self.assertGreater(c.execute("SELECT COUNT(*) AS n FROM frame_runs WHERE date='2026-12-31'").fetchone()["n"], 60); c.close()
 
+    def test_odds_kept_outside_while_down_become_records_but_never_a_call(self):
+        """2027-01-01：アプリが止まったままの川崎。発走前に外で残したオッズは本物の記録、結論は参考"""
+        import tempfile
+        w = lambda a, n=12: {"win": {str(i): a + i for i in range(1, n + 1)}, "place": {}, "waku": {"1-2": a + 5}}; ent = lambda p: {str(i): {"no": i, "waku": (i + 1) // 2 if i < 9 else 8, "name": f"馬{i}", "place": i if p else None} for i in range(1, 13)}
+        rid = lambda n: f"20270101-川崎-{n:02d}"; base = lambda n, p=True: {"id": rid(n), "venue": "川崎", "date": "2027-01-01", "no": n, "post": f"{10 + n}:00", "entries": ent(p), **({"pay": {"1": 110}} if p else {})}
+        A = lambda h, m: f"2027-01-01T{h}:{m:02d}:00+09:00"; z = {"stamp": A(20, 0), "why": "停止中", "races": {rid(1): {**base(1), "snaps": [[A(10, 45), w(2)], [A(10, 55), w(3)]]}, rid(2): {**base(2), "snaps": [[A(11, 45), w(2)]]}, rid(3): {**base(3), "snaps": [[A(12, 45), w(2)]]}}}
+        c = Lite(self.db); call = json.dumps({"level": "skip", "rule": 4, "none": True}); late = json.dumps({"at": A(18, 0), "odds": w(9)})
+        for n in (2, 3): c.execute("INSERT INTO frame_races VALUES(%s,%s,%s,%s,%s)", (rid(n), "2027-01-01", json.dumps(base(n)), late, ""))
+        c.execute("INSERT INTO frame_odds VALUES(%s,%s,%s)", (rid(3), A(12, 45), json.dumps(w(7)))); c.execute("INSERT INTO frame_calls VALUES(%s,%s,%s,%s,%s)", (rid(3), "2027-01-01", A(12, 45), A(12, 57), call)); c.commit()
+        with tempfile.TemporaryDirectory() as d:
+            with gzip.open(os.path.join(d, "20270101.json.gz"), "wt", encoding="utf-8") as f: json.dump(z, f)
+            F.FILL_DIR = d
+            try: self.assertEqual(self.f.fill({}, T0), ["20270101.json.gz"]); self.assertEqual(self.f.fill(self.f._state(c), T0), [])
+            finally: F.FILL_DIR = "なし"
+        r = self.f.day("2027-01-01")["races"]
+        self.assertEqual([s["at"] for s in r[rid(1)]["snaps"]], [A(10, 45), A(10, 55)]); self.assertEqual(r[rid(1)]["added"]["own"], 1); self.assertIsNone(r[rid(1)]["call"])
+        self.assertEqual([s["at"] for s in r[rid(2)]["snaps"]], [A(11, 45), A(18, 0)])                 # あとで入った確定に近いオッズは残す
+        self.assertNotIn("added", r[rid(3)]); self.assertEqual(r[rid(3)]["snaps"][0]["odds"], w(7)); self.assertTrue(r[rid(3)]["call"])      # アプリが自分で取れたレースはそのまま
+        s = self.f.score(); self.assertEqual(s["wait"], 0); self.assertNotIn(rid(1), {x["id"] for x in s["axes"]}); c.close()
+
 
 if __name__ == "__main__":
     unittest.main()

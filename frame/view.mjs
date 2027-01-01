@@ -29,7 +29,7 @@ export function pickBoard(r, now = Date.now()) {
 export function raceView(r, now = Date.now(), model = MODEL) {
   const b = pickBoard(r, now), n = Object.values(r.entries || {}).filter(e => !/取消|除外/.test(e.out || '')).length || r.field || 0, t = postMs(r);
   const placed = Object.values(r.entries || {}).filter(e => e.place >= 1).sort((x, y) => x.place - y.place || x.no - y.no);
-  const v = { id: r.id, venue: r.venue, date: r.date, no: r.no, post: r.post, name: r.name, dist: r.dist, going: r.going, weather: r.weather, corner: r.corner || null, runners: n, target: n >= MIN_FIELD, state: n ? b.state : 'wait', left: t ? Math.ceil((t - now) / 6e4) : null, added: !!r.added && !r.call, at: b.board?.at || null, lastAt: b.last?.at || null, late: b.late,
+  const v = { id: r.id, venue: r.venue, date: r.date, no: r.no, post: r.post, name: r.name, dist: r.dist, going: r.going, weather: r.weather, corner: r.corner || null, runners: n, target: n >= MIN_FIELD, state: n ? b.state : 'wait', left: t ? Math.ceil((t - now) / 6e4) : null, added: !!r.added && !r.call, own: !!r.added?.own && !r.call, at: b.board?.at || null, lastAt: b.last?.at || null, late: b.late,
     call: r.call && !r.call.none ? r.call : null, axisCall: r.call?.axis || null, fixedAt: r.call?.fixed_at ? Date.parse(r.call.fixed_at) : null, result: placed.length >= 3 ? { rows: placed, pays: r.pays || null, pay: r.pay || null } : null };
   if (!b.board || !n) return { ...v, state: 'wait' };
   const all = toHorses(r, b.board.odds), hs = runners(all); if (hs.length < 3) return { ...v, state: 'wait' };
